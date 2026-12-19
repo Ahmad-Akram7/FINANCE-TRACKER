@@ -5,7 +5,19 @@ const CORE = ["./", "./index.html", "./manifest.webmanifest", "./icon.svg", "./m
 self.addEventListener("install", event => {
   event.waitUntil((async () => {
     const cache = await caches.open(CACHE);
-    await Promise.allSettled(CORE.map(path => cache.add(path)));
+    const page = await fetch("./");
+    if (page.ok) {
+      const html = await page.clone().text();
+      await cache.put("./index.html", page);
+      const assets = [...html.matchAll(/(?:src|href)=["']([^"']+\.(?:js|wasm|css))["']/g)]
+        .map(match => new URL(match[1], self.registration.scope).href);
+      await Promise.allSettled([
+        ...CORE.filter(path => path !== "./" && path !== "./index.html").map(path => cache.add(path)),
+        ...assets.map(url => cache.add(url))
+      ]);
+    } else {
+      await Promise.allSettled(CORE.map(path => cache.add(path)));
+    }
     await self.skipWaiting();
   })());
 });
@@ -41,12 +53,7 @@ self.addEventListener("fetch", event => {
   event.respondWith((async () => {
     const cache = await caches.open(CACHE);
     const cached = await cache.match(request);
-    if (cached) {
-      event.waitUntil(fetch(request).then(response => {
-        if (response.ok) return cache.put(request, response);
-      }).catch(() => {}));
-      return cached;
-    }
+    if (cached) return cached;
     try {
       const response = await fetch(request);
       if (response.ok) await cache.put(request, response.clone());
