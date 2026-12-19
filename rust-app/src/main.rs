@@ -165,7 +165,7 @@ fn app() -> Html {
         let data=data.clone();let names=split_names.clone();let amount=split_amount.clone();let notice=notice.clone();
         Callback::from(move |e:SubmitEvent|{e.prevent_default();let n=amount.parse::<f64>().unwrap_or(0.0);let people=names.split(',').map(esc_name).filter(|s|!s.is_empty()).collect::<Vec<_>>();let mut unique=people.clone();unique.sort();unique.dedup_by(|a,b|a.eq_ignore_ascii_case(b));
             if !n.is_finite()||n<=0.0||unique.len()<2||unique.len()>3{notice.set("Enter an amount and 2 or 3 distinct names, separated by commas".into());return}
-            let share=(n*100.0/unique.len() as f64).floor()/100.0;let mut d=(*data).clone();for (i,p) in unique.iter().enumerate(){if !d.people.iter().any(|x|x.eq_ignore_ascii_case(p)){d.people.push(p.clone())}let part=if i==unique.len()-1{(n-share*(unique.len() as f64-1.0)*100.0).round()/100.0}else{share};d.khata.push(KhataEntry{id:uuid::Uuid::new_v4().to_string(),person:p.clone(),direction:"owed-to-me".into(),amount:part,paid:0.0,date:today(),note:"Shared expense split".into()});}data.set(d);names.set(String::new());amount.set(String::new());notice.set("Split entries added to khata".into());
+            let share=(n*100.0/unique.len() as f64).floor()/100.0;let mut d=(*data).clone();for (i,p) in unique.iter().enumerate(){if !d.people.iter().any(|x|x.eq_ignore_ascii_case(p)){d.people.push(p.clone())}let part=if i==unique.len()-1{(n-share*(unique.len() as f64-1.0)).round()*100.0/100.0}else{share};d.khata.push(KhataEntry{id:uuid::Uuid::new_v4().to_string(),person:p.clone(),direction:"owed-to-me".into(),amount:part,paid:0.0,date:today(),note:"Shared expense split".into()});}data.set(d);names.set(String::new());amount.set(String::new());notice.set("Split entries added to khata".into());
         })
     };
     let delete_tx = {
@@ -300,3 +300,12 @@ fn khata_list(items: &[KhataEntry]) -> Html {
     if items.is_empty(){return html!{<div class="empty-state">{"No balances recorded yet."}</div>}}
     html!{<div class="khata-list">{for items.iter().rev().map(|i|{let left=(i.amount-i.paid).max(0.0);html!{<div class="khata-item"><div><strong>{&i.person}</strong><small>{if i.direction=="owed-to-me"{"They owe you"}else{"You owe them"} }{" · "}{&i.date}</small></div><strong class={if i.direction=="owed-to-me"{"positive"}else{"negative"}}>{money(left)}</strong></div>}})}</div>}
 }
+
+
+#[cfg(target_arch = "wasm32")]
+fn main() {
+    yew::Renderer::<App>::new().render();
+}
+
+#[cfg(not(target_arch = "wasm32"))]
+fn main() {}
