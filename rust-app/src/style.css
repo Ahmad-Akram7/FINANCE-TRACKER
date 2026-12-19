@@ -61,3 +61,10 @@
  .payment-form .primary-button,.payment-form .quiet-button{width:100%}
 }
 @media(max-width:390px){.glance-balances strong{font-size:13px}.payment-form{grid-template-columns:1fr}}
+
+.payment-history{margin-top:10px;padding-top:8px;border-top:1px solid var(--line)}
+.payment-history summary{width:max-content;max-width:100%;color:var(--muted);font-size:10px;cursor:pointer;list-style-position:inside}
+.payment-history-list{display:grid;gap:7px;margin-top:9px;padding-left:12px}
+.payment-history-row strong,.payment-history-row small{display:block}
+.payment-history-row strong{font-size:11px;font-weight:600;color:var(--text);font-variant-numeric:tabular-nums}
+.payment-history-row small{margin-top:2px;color:var(--subtle);font-size:10px}
