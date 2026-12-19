@@ -406,7 +406,7 @@ fn app() -> Html {
                     {if !entry.payments.is_empty(){html!{<details class="payment-history"><summary>{format!("{} payment(s) recorded",entry.payments.len())}</summary><div class="payment-history-list">{for entry.payments.iter().rev().map(|payment|html!{
                       <div class="payment-history-row"><div><strong>{money(payment.amount)}</strong><small>{&payment.date}{if !payment.note.is_empty(){format!(" · {}",payment.note)}else{String::new()}}</small></div></div>
                     })}</div></details>}}else{Html::default()}}
-                  </article>
+                  </article>}
                 })}</div>}}}
               </section>
             </>}
