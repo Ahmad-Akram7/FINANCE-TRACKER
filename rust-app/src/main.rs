@@ -58,6 +58,9 @@ fn money(n: f64) -> String { format!("Rs {:.2}", n) }
 fn valid_date(s: &str) -> bool { NaiveDate::parse_from_str(s, "%Y-%m-%d").is_ok() }
 fn month(s: &str) -> String { s.get(0..7).unwrap_or("").to_string() }
 fn current_month() -> String { Local::now().format("%Y-%m").to_string() }
+fn parse_record_date(s: &str) -> Option<NaiveDate> {
+    NaiveDate::parse_from_str(s, "%Y-%m-%d").or_else(|_| NaiveDate::parse_from_str(s, "%d/%m/%Y")).ok()
+}
 fn esc_name(s: &str) -> String { s.trim().to_string() }
 
 fn import_khata(value: Option<&serde_json::Value>) -> Result<Vec<KhataEntry>, String> {
@@ -88,8 +91,8 @@ fn import_khata(value: Option<&serde_json::Value>) -> Result<Vec<KhataEntry>, St
 fn import_backup(raw: &str) -> Result<LedgerData, String> {
     let v: serde_json::Value = serde_json::from_str(raw).map_err(|e| format!("Invalid JSON: {e}"))?;
     let mut d = LedgerData::default();
-    let txs = v.get("transactions").and_then(|x| x.as_array()).ok_or("Backup has no transactions list")?;
-    for t in txs {
+    let txs = v.get("transactions").and_then(|x| x.as_array()).cloned().unwrap_or_default();
+    for t in &txs {
         let kind = match t.get("type").or_else(|| t.get("kind")).and_then(|x| x.as_str()).unwrap_or("expense") {
             "income" => TxKind::Income, "savings" => TxKind::Savings, "expense" => TxKind::Expense,
             _ => return Err("A transaction has an unknown type".into()),
@@ -309,6 +312,11 @@ fn app() -> Html {
                   <div class="insight-note"><span class="insight-rule"></span><p>{if net>=0.0 {"Your recorded cash flow is positive this month."}else{"Recorded expenses and savings transfers exceed income this month."}}</p></div>
                 </article>
               </section>
+              <section class="surface lending-glance">
+                <div><h3>{"Money between people"}</h3><p>{"A quick view of what you have lent and borrowed."}</p></div>
+                <div class="glance-balances"><div><small>{"To receive"}</small><strong class="positive">{money(total_receivable)}</strong></div><div><small>{"To repay"}</small><strong class="negative">{money(total_payable)}</strong></div></div>
+                <button class="text-button" onclick={Callback::from({let page=page.clone();move |_|page.set("Lending".into())})}>{"View lending"}</button>
+              </section>
               <section class="surface quick-entry"><div class="section-head"><div><h3>{"Record a transaction"}</h3><p>{"Add income, an expense or a savings transfer"}</p></div></div>{transaction_form(tx_kind.clone(),tx_amount.clone(),tx_category.clone(),tx_date.clone(),tx_note.clone(),add_tx.clone())}</section>
             </>}
           } else if *page=="Transactions" {
@@ -370,7 +378,7 @@ fn app() -> Html {
                   let open_note=payment_note.clone();
                   let close_id=payment_entry.clone();
                   let add_payment=add_khata_payment.clone();
-                  let overdue=!entry.due_date.is_empty()&&NaiveDate::parse_from_str(&entry.due_date,"%Y-%m-%d").map(|d|d<Local::now().date_naive()).unwrap_or(false)&&remaining>0.005;
+                  let overdue=!entry.due_date.is_empty()&&parse_record_date(&entry.due_date).map(|d|d<Local::now().date_naive()).unwrap_or(false)&&remaining>0.005;
                   html!{<article class="khata-record">
                     <div class="khata-record-head"><div><strong>{&entry.person}</strong><small>{if entry.direction=="owed-to-me"{"You lent"}else{"You borrowed"} }{" · "}{&entry.date}{if !entry.note.is_empty(){format!(" · {}",entry.note)}else{String::new()}}</small></div><div class="khata-amount"><strong class={if entry.direction=="owed-to-me"{"positive"}else{"negative"}}>{money(remaining)}</strong><small>{if remaining<=0.005{"Settled"}else{format!("{} of {} repaid",money(entry.paid),money(entry.amount))}}</small></div></div>
                     <div class="meter khata-meter"><i style={format!("width:{pct}%")}></i></div>
@@ -466,3 +474,35 @@ fn main() {
 
 #[cfg(not(target_arch = "wasm32"))]
 fn main() {}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn imports_lendlog_records_and_repayment_history() {
+        let backup = serde_json::json!([{
+            "id":"record-1","type":"lent","name":"Sara","amount":1200.0,"paid_amount":450.0,
+            "date":"18/12/2026","due_date":"25/12/2026","note":"Tickets",
+            "payments":[{"id":"payment-1","amount":450.0,"date":"19/12/2026","note":"First part"}]
+        }]);
+        let records = import_khata(Some(&backup)).expect("LendLog record should import");
+        assert_eq!(records.len(), 1);
+        assert_eq!(records[0].person, "Sara");
+        assert_eq!(records[0].direction, "owed-to-me");
+        assert_eq!(records[0].paid, 450.0);
+        assert_eq!(records[0].payments.len(), 1);
+    }
+
+    #[test]
+    fn aggregates_both_directions_for_each_person() {
+        let records = vec![
+            KhataEntry{id:"1".into(),person:"Ali".into(),direction:"owed-to-me".into(),amount:100.0,paid:25.0,date:today(),note:String::new(),due_date:String::new(),payments:Vec::new()},
+            KhataEntry{id:"2".into(),person:"ali".into(),direction:"i-owe".into(),amount:40.0,paid:10.0,date:today(),note:String::new(),due_date:String::new(),payments:Vec::new()},
+        ];
+        let totals=people_balances(&records);
+        assert_eq!(totals.len(),1);
+        assert_eq!(totals[0].1,75.0);
+        assert_eq!(totals[0].2,30.0);
+    }
+}
