@@ -1,4 +1,4 @@
-name: Build and deploy Rust Ledger to GitHub Pages
+name: Build Monetra for Cloudflare and GitHub Pages
 
 on:
   push:
@@ -30,7 +30,7 @@ jobs:
           targets: wasm32-unknown-unknown
       - name: Install Trunk
         run: cargo install trunk --locked
-      - name: Build Ledger
+      - name: Build Monetra for root-hosted deployments
         working-directory: rust-app
         run: trunk build --release
       - name: Keep the previous browser app available for data export
@@ -44,6 +44,13 @@ jobs:
           path: rust-app/dist/
           if-no-files-found: error
           retention-days: 7
+      - name: Build Monetra for GitHub Pages
+        working-directory: rust-app
+        run: trunk build --release --public-url /FINANCE-TRACKER/
+      - name: Keep the previous browser app available on GitHub Pages
+        run: |
+          mkdir -p rust-app/dist/legacy
+          cp -R site/. rust-app/dist/legacy/
       - name: Configure Pages
         uses: actions/configure-pages@v5
       - name: Upload Pages artifact
