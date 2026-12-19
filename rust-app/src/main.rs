@@ -74,8 +74,11 @@ fn import_khata(value: Option<&serde_json::Value>) -> Result<Vec<KhataEntry>, St
         if person.is_empty() || !amount.is_finite() || amount <= 0.0 || !paid.is_finite() || paid < 0.0 {
             return Err("A lending record failed validation; nothing was imported".into());
         }
-        let payments = serde_json::from_value::<Vec<KhataPayment>>(entry.get("payments").cloned().unwrap_or_default())
-            .map_err(|_| "A lending record contains invalid payment history")?;
+        let payments = match entry.get("payments").and_then(|v| v.as_array()) {
+            Some(items) => serde_json::from_value::<Vec<KhataPayment>>(serde_json::Value::Array(items.clone()))
+                .map_err(|_| "A lending record contains invalid payment history")?,
+            None => Vec::new(),
+        };
         Ok(KhataEntry {
             id: entry.get("id").and_then(|v| v.as_str()).filter(|v| !v.is_empty()).map(str::to_owned).unwrap_or_else(|| uuid::Uuid::new_v4().to_string()),
             person, direction, amount: (amount * 100.0).round() / 100.0,
@@ -107,10 +110,19 @@ fn import_backup(raw: &str) -> Result<LedgerData, String> {
             note: t.get("description").or_else(|| t.get("note")).and_then(|x| x.as_str()).unwrap_or("").to_string(),
         });
     }
-    d.budgets = serde_json::from_value(v.get("budgets").cloned().unwrap_or_default()).map_err(|_| "Backup budgets are invalid")?;
-    d.goals = serde_json::from_value(v.get("goals").cloned().unwrap_or_default()).map_err(|_| "Backup goals are invalid")?;
+    d.budgets = match v.get("budgets").and_then(|x| x.as_array()) {
+        Some(_) => serde_json::from_value(v["budgets"].clone()).map_err(|_| "Backup budgets are invalid")?,
+        None => Vec::new(),
+    };
+    d.goals = match v.get("goals").and_then(|x| x.as_array()) {
+        Some(_) => serde_json::from_value(v["goals"].clone()).map_err(|_| "Backup goals are invalid")?,
+        None => Vec::new(),
+    };
     d.khata = import_khata(v.get("ious").or_else(|| v.get("khata")).or_else(|| v.get("records")))?;
-    d.people = serde_json::from_value(v.get("people").cloned().unwrap_or_default()).map_err(|_| "Backup people list is invalid")?;
+    d.people = match v.get("people").and_then(|x| x.as_array()) {
+        Some(_) => serde_json::from_value(v["people"].clone()).map_err(|_| "Backup people list is invalid")?,
+        None => Vec::new(),
+    };
     for entry in &d.khata {
         if !d.people.iter().any(|name| name.eq_ignore_ascii_case(&entry.person)) { d.people.push(entry.person.clone()); }
     }
@@ -286,7 +298,7 @@ fn app() -> Html {
         <div class="side-bottom">
           <div class="privacy"><span class="status-dot"></span><span><strong>{"Stored on this device"}</strong><small>{"No bank connection or account"}</small></span></div>
           <div class="side-actions"><button class="quiet-button" onclick={backup.clone()}>{icon("download")}{"Backup"}</button><label class="quiet-button file-button">{icon("upload")}{"Restore"}<input type="file" accept=".json,application/json" onchange={import.clone()}/></label></div>
-          <a class="legacy-link" href="./legacy/" target="_blank" rel="noreferrer">{"Open previous Ledger to export old records"}</a>
+          <a class="legacy-link" href="./legacy/" target="_blank" rel="noreferrer">{"Open the previous tracker to export older records"}</a>
         </div>
       </aside>
       <main class="main" id="top">
@@ -380,7 +392,7 @@ fn app() -> Html {
                   let add_payment=add_khata_payment.clone();
                   let overdue=!entry.due_date.is_empty()&&parse_record_date(&entry.due_date).map(|d|d<Local::now().date_naive()).unwrap_or(false)&&remaining>0.005;
                   html!{<article class="khata-record">
-                    <div class="khata-record-head"><div><strong>{&entry.person}</strong><small>{if entry.direction=="owed-to-me"{"You lent"}else{"You borrowed"} }{" · "}{&entry.date}{if !entry.note.is_empty(){format!(" · {}",entry.note)}else{String::new()}}</small></div><div class="khata-amount"><strong class={if entry.direction=="owed-to-me"{"positive"}else{"negative"}}>{money(remaining)}</strong><small>{if remaining<=0.005{"Settled"}else{format!("{} of {} repaid",money(entry.paid),money(entry.amount))}}</small></div></div>
+                    <div class="khata-record-head"><div><strong>{&entry.person}</strong><small>{if entry.direction=="owed-to-me"{"You lent"}else{"You borrowed"} }{" · "}{&entry.date}{if !entry.note.is_empty(){format!(" · {}",entry.note)}else{String::new()}}</small></div><div class="khata-amount"><strong class={if entry.direction=="owed-to-me"{"positive"}else{"negative"}}>{money(remaining)}</strong><small>{if remaining<=0.005{"Settled".to_string()}else{format!("{} of {} repaid",money(entry.paid),money(entry.amount))}}</small></div></div>
                     <div class="meter khata-meter"><i style={format!("width:{pct}%")}></i></div>
                     <div class="khata-record-foot"><span>{if overdue{html!{<em class="overdue-label">{"Overdue"}</em>}}else if !entry.due_date.is_empty(){html!{<span class="due-label">{format!("Due {}",entry.due_date)}</span>}}else{html!{<span class="due-label">{format!("{} payment(s)",entry.payments.len())}</span>}}</span>
                       {if remaining>0.005{html!{<button class="text-button" type="button" onclick={Callback::from(move |_|{open_id.set(entry_id.clone());open_amount.set(String::new());open_note.set(String::new());})}>{"Record payment"}</button>}}else{html!{<span class="settled-label">{"Fully repaid"}</span>}}
@@ -398,7 +410,7 @@ fn app() -> Html {
           } else {
             html!{<section class="surface page-surface"><div class="section-head"><div><h2>{"Reports"}</h2><p>{"Monthly totals from your saved transactions"}</p></div></div><div class="report-total"><span>{"Income"}</span><strong class="positive">{money(income)}</strong><span>{"Expenses"}</span><strong class="negative">{money(expenses)}</strong><span>{"Savings transfers"}</span><strong>{money(savings)}</strong><span>{"Net cash flow"}</span><strong>{money(net)}</strong></div>{category_list(&data.transactions)}</section>}
           }}
-          <footer>{"Your records stay in this browser. Export a backup before clearing site data. Ledger does not connect to banks or convert currencies."}</footer>
+          <footer>{"Your records stay in this browser. Export a backup before clearing site data. Monetra does not connect to banks or move money."}</footer>
         </div>
       </main>
     </div>
@@ -407,6 +419,7 @@ fn app() -> Html {
 
 fn icon(name: &str) -> Html {
     let path = match name {
+        "ledger" => "M5 3h14a2 2 0 0 1 2 2v16H7a4 4 0 0 1-4-4V5a2 2 0 0 1 2-2z M7 21V7a2 2 0 0 0-2-2 M10 8h7 M10 12h7 M10 16h5",
         "grid" => "M3 3h7v7H3z M14 3h7v7h-7z M14 14h7v7h-7z M3 14h7v7H3z",
         "arrows" => "M4 7h15m-4-4 4 4-4 4M20 17H5m4-4-4 4 4 4",
         "wallet" => "M3 6.5A2.5 2.5 0 0 1 5.5 4H20v16H5.5A2.5 2.5 0 0 1 3 17.5z M3 8h17 M15 13h2",
