@@ -123,8 +123,8 @@ fn app() -> Html {
 
     let nav = ["Overview", "Transactions", "Budgets", "Savings goals", "Reports", "Khata"];
     let nav_buttons = nav.iter().map(|label| {
-        let page = page.clone(); let label = (*label).to_string(); let active = *page == label;
-        html! { <button class={classes!("nav-link", active.then_some("active"))} onclick={Callback::from(move |_| page.set(label.clone()))}>
+        let page = page.clone(); let label = (*label).to_string(); let active = *page == label; let page_label = label.clone();
+        html! { <button class={classes!("nav-link", active.then_some("active"))} onclick={Callback::from(move |_| page.set(page_label.clone()))}>
             {icon(match label.as_str() { "Overview"=>"grid", "Transactions"=>"arrows", "Budgets"=>"wallet", "Savings goals"=>"target", "Reports"=>"chart", _=>"users"})}<span>{label}</span>
         </button> }
     }).collect::<Html>();
