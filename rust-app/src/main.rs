@@ -187,7 +187,7 @@ fn app() -> Html {
     let nav_buttons = nav.iter().map(|label| {
         let page = page.clone(); let label = (*label).to_string(); let active = *page == label || (label == "More" && ["Budgets", "Savings goals", "Lending"].contains(&page.as_str())); let page_label = label.clone();
         html! { <button class={classes!("nav-link", active.then_some("active"))} onclick={Callback::from(move |_| page.set(page_label.clone()))}>
-            {icon(match label.as_str() { "Home"=>"grid", "Activity"=>"arrows", _=>"users"})}<span>{label}</span>
+            {icon(match label.as_str() { "Home"=>"grid", "Activity"=>"arrows", "People"=>"users", _=>"grid"})}<span>{label}</span>
         </button> }
     }).collect::<Html>();
 
