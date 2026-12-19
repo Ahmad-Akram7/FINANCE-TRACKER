@@ -132,7 +132,9 @@ fn import_backup(raw: &str) -> Result<LedgerData, String> {
 #[function_component(App)]
 fn app() -> Html {
     let data = use_state(LedgerData::load);
-    let page = use_state(|| "Overview".to_string());
+    let page = use_state(|| "Home".to_string());
+    let quick_action = use_state(String::new);
+    let person_name = use_state(String::new);
     let dark = use_state(|| LocalStorage::get::<bool>("ledger-rust-dark").unwrap_or(true));
     let notice = use_state(|| String::new());
     let tx_kind = use_state(|| "expense".to_string());
@@ -181,11 +183,11 @@ fn app() -> Html {
     let net = income - expenses - savings;
     let rate = if income > 0.0 { savings / income * 100.0 } else { 0.0 };
 
-    let nav = ["Overview", "Transactions", "Budgets", "Savings goals", "Reports", "Lending"];
+    let nav = ["Home", "Activity", "People"];
     let nav_buttons = nav.iter().map(|label| {
         let page = page.clone(); let label = (*label).to_string(); let active = *page == label; let page_label = label.clone();
         html! { <button class={classes!("nav-link", active.then_some("active"))} onclick={Callback::from(move |_| page.set(page_label.clone()))}>
-            {icon(match label.as_str() { "Overview"=>"grid", "Transactions"=>"arrows", "Budgets"=>"wallet", "Savings goals"=>"target", "Reports"=>"chart", _=>"users"})}<span>{label}</span>
+            {icon(match label.as_str() { "Home"=>"grid", "Activity"=>"arrows", _=>"users"})}<span>{label}</span>
         </button> }
     }).collect::<Html>();
 
@@ -201,6 +203,13 @@ fn app() -> Html {
             d.transactions.push(Transaction{id:uuid::Uuid::new_v4().to_string(),kind:k,amount:(n*100.0).round()/100.0,category:cat,date:(*date).clone(),note:(*note).clone()});
             d.transactions.sort_by(|a,b| b.date.cmp(&a.date));
             data.set(d); amount.set(String::new()); category.set(String::new()); note.set(String::new()); notice.set("Transaction saved on this device".into());
+        })
+    };
+    let add_person = {
+        let data=data.clone(); let name=person_name.clone(); let notice=notice.clone();
+        Callback::from(move |e: SubmitEvent| { e.prevent_default(); let value=esc_name(&name); if value.is_empty() { notice.set("Enter a name".into()); return; }
+            let mut d=(*data).clone(); if d.people.iter().any(|p|p.eq_ignore_ascii_case(&value)) { notice.set("That person is already in your list".into()); return; }
+            d.people.push(value); d.people.sort_by_key(|p|p.to_lowercase()); data.set(d); name.set(String::new()); notice.set("Person added".into());
         })
     };
     let add_budget = {
@@ -303,13 +312,16 @@ fn app() -> Html {
       </aside>
       <main class="main" id="top">
         <header class="topbar"><div><span class="topbar-context">{"YOUR FINANCES"}</span><h1>{(*page).clone()}</h1></div>
-          <div class="top-actions"><span class="saved-state"><i></i>{"Saved locally"}</span><button class="theme-button" onclick={theme_click}>{if *dark {"Light appearance"} else {"Dark appearance"}}</button><button class="primary-button" onclick={Callback::from({let page=page.clone();move |_|page.set("Transactions".into())})}>{icon("plus")}{"Add transaction"}</button></div>
+          <div class="top-actions"><span class="saved-state"><i></i>{"Saved locally"}</span><button class="theme-button" onclick={theme_click}>{if *dark {"Light appearance"} else {"Dark appearance"}}</button><div class="action-group"><button class="primary-button" onclick={Callback::from({let page=page.clone();let action=quick_action.clone();let kind=tx_kind.clone();move |_|{page.set("Home".into());action.set("Spent".into());kind.set("expense".into());}})}>{"Spent"}</button><button class="secondary-button" onclick={Callback::from({let page=page.clone();let action=quick_action.clone();let direction=khata_direction.clone();move |_|{page.set("Home".into());action.set("Lent".into());direction.set("owed-to-me".into());}})}>{"Lent"}</button><button class="secondary-button" onclick={Callback::from({let page=page.clone();let action=quick_action.clone();let direction=khata_direction.clone();move |_|{page.set("Home".into());action.set("Borrowed".into());direction.set("i-owe".into());}})}>{"Borrowed"}</button></div></div>
         </header>
         <div class="content">
           <div class="notice-line" role="status">{(*notice).clone()}</div>
-          {if *page=="Overview" {
+          {if *page=="Home" {
             html!{<>
-              <section class="welcome-row"><div><h2>{"Your money, in one place"}</h2><p>{"A clear view of what came in, what went out, and what remains"}</p></div><span class="period-label">{Local::now().format("%B %Y").to_string()}</span></section>
+              <section class="welcome-row"><div><h2>{"Your money, in one place"}</h2><p>{"Track your own spending and money moving between people."}</p></div><span class="period-label">{Local::now().format("%B %Y").to_string()}</span></section>
+              {if quick_action.is_empty(){Html::default()}else{html!{<section class="surface quick-entry"><div class="section-head"><div><h3>{format!("Add {}",*quick_action)}</h3><p>{if *quick_action=="Spent" {"Record something you paid for yourself."}else if *quick_action=="Lent" {"Record money you gave to someone."}else{"Record money you borrowed from someone."}}</p></div><button type="button" class="quiet-button" onclick={Callback::from({let action=quick_action.clone();move |_|action.set(String::new())})}>{"Close"}</button></div>
+                {if *quick_action=="Spent"{spent_form(tx_amount.clone(),tx_category.clone(),tx_date.clone(),tx_note.clone(),add_tx.clone())}else{lending_form(khata_person.clone(),khata_amount.clone(),khata_date.clone(),khata_due_date.clone(),khata_note.clone(),add_khata.clone())}}
+              </section>}}}
               <section class="metrics">
                 <article class="metric-card"><span>{"Income"}</span><strong class="positive">{money(income)}</strong><small>{"This month"}</small></article>
                 <article class="metric-card"><span>{"Expenses"}</span><strong class="negative">{money(expenses)}</strong><small>{"This month"}</small></article>
@@ -329,13 +341,21 @@ fn app() -> Html {
                 <div class="glance-balances"><div><small>{"To receive"}</small><strong class="positive">{money(total_receivable)}</strong></div><div><small>{"To repay"}</small><strong class="negative">{money(total_payable)}</strong></div></div>
                 <button class="text-button" onclick={Callback::from({let page=page.clone();move |_|page.set("Lending".into())})}>{"View lending"}</button>
               </section>
-              <section class="surface quick-entry"><div class="section-head"><div><h3>{"Record a transaction"}</h3><p>{"Add income, an expense or a savings transfer"}</p></div></div>{transaction_form(tx_kind.clone(),tx_amount.clone(),tx_category.clone(),tx_date.clone(),tx_note.clone(),add_tx.clone())}</section>
+
             </>}
-          } else if *page=="Transactions" {
-            html!{<section class="surface page-surface"><div class="section-head"><div><h2>{"Transactions"}</h2><p>{"Search and review your recorded activity"}</p></div><input class="search" placeholder="Search category or note" value={(*search).clone()} oninput={Callback::from({let s=search.clone();move|e:InputEvent|s.set(e.target_unchecked_into::<HtmlInputElement>().value())})}/></div>
+          } else if *page=="Activity" {
+            html!{<section class="surface page-surface"><div class="section-head"><div><h2>{"Activity"}</h2><p>{"Your personal spending, income and savings records"}</p></div><input class="search" placeholder="Search category or note" value={(*search).clone()} oninput={Callback::from({let s=search.clone();move|e:InputEvent|s.set(e.target_unchecked_into::<HtmlInputElement>().value())})}/></div>
               {transaction_table(filtered,delete_tx.clone())}
               <div class="subsection"><h3>{"New transaction"}</h3>{transaction_form(tx_kind.clone(),tx_amount.clone(),tx_category.clone(),tx_date.clone(),tx_note.clone(),add_tx.clone())}</div>
             </section>}
+          } else if *page=="People" {
+            html!{<>
+              <section class="surface page-surface"><div class="section-head"><div><h2>{"People"}</h2><p>{"Keep contacts in one place and see what is outstanding."}</p></div></div>
+                <form class="person-add-form" onsubmit={add_person}><input required={true} maxlength="80" placeholder="Add a person" value={(*person_name).clone()} oninput={Callback::from({let s=person_name.clone();move|e:InputEvent|s.set(e.target_unchecked_into::<HtmlInputElement>().value())})}/><button class="primary-button">{"Add person"}</button></form>
+                {if data.people.is_empty() && person_totals.is_empty(){html!{<div class="empty-state">{"No people added yet. Add someone here or record a lent or borrowed amount."}</div>}}else{html!{<div class="person-directory">{for data.people.iter().map(|name|{let balance=person_totals.iter().find(|(person,_,_)|person.eq_ignore_ascii_case(name));html!{<article class="person-directory-row"><div><strong>{name}</strong><small>{if let Some((_,receivable,payable))=balance{if *receivable>0.0&&*payable>0.0{"Both directions"}else if *receivable>0.0{"They owe you"}else if *payable>0.0{"You owe them"}else{"No outstanding balance"}}else{"No lending records yet"}}</small></div><div class="person-balance-values">{if let Some((_,receivable,payable))=balance{if *receivable>0.0{html!{<span class="positive">{money(*receivable)}</span>}}else{Html::default()}}else{Html::default()}}{if let Some((_,_,payable))=balance{if *payable>0.0{html!{<span class="negative">{money(*payable)}</span>}}else{Html::default()}}else{Html::default()}}</div></article>}})}</div>}}}
+              </section>
+              <section class="surface lending-records"><div class="section-head"><div><h2>{"Recent money between people"}</h2><p>{"Record repayments from each entry."}</p></div></div>{if data.khata.is_empty(){html!{<div class="empty-state compact">{"No lent or borrowed records yet."}</div>}}else{html!{<div class="khata-list">{for data.khata.iter().rev().take(8).map(|entry|html!{<article class="khata-record"><div class="khata-record-head"><div><strong>{&entry.person}</strong><small>{if entry.direction=="owed-to-me"{"You lent"}else{"You borrowed"} }{" · "}{&entry.date}{if !entry.note.is_empty(){format!(" · {}",entry.note)}else{String::new()}}</small></div><div class="khata-amount"><strong>{money((entry.amount-entry.paid).max(0.0))}</strong><small>{if entry.amount-entry.paid<=0.005{"Settled"}else{"Outstanding"}}</small></div></div></article>})}</div>}}}</section>
+            </>}
           } else if *page=="Budgets" {
             html!{<div class="two-column"><section class="surface"><h2>{"Monthly budgets"}</h2><p class="muted">{"Set a limit for each spending category"}</p><form class="entry-form" onsubmit={add_budget}><label>{"Category"}<input required={true} value={(*budget_category).clone()} oninput={Callback::from({let s=budget_category.clone();move|e:InputEvent|s.set(e.target_unchecked_into::<HtmlInputElement>().value())})}/></label><label>{"Monthly limit"}<input required={true} type="number" min="0.01" step="0.01" value={(*budget_limit).clone()} oninput={Callback::from({let s=budget_limit.clone();move|e:InputEvent|s.set(e.target_unchecked_into::<HtmlInputElement>().value())})}/></label><button class="primary-button">{"Save budget"}</button></form></section>
               <section class="surface"><h2>{"Budget status"}</h2>{for data.budgets.iter().map(|b|{let spent:f64=data.transactions.iter().filter(|t|t.kind==TxKind::Expense&&month(&t.date)==now&&t.category.eq_ignore_ascii_case(&b.category)).map(|t|t.amount).sum();let pct=if b.limit>0.0{(spent/b.limit*100.0).min(100.0)}else{0.0};html!{<div class="budget-row"><div class="row-between"><strong>{&b.category}</strong><span>{money(spent)}{" / "}{money(b.limit)}</span></div><div class="meter"><i style={format!("width:{pct}%")}></i></div><small>{format!("{:.0}% used",if b.limit>0.0{spent/b.limit*100.0}else{0.0})}</small></div>}})}</section></div>}
@@ -435,6 +455,25 @@ fn icon(name: &str) -> Html {
         _ => "M4 12h16",
     };
     html!{<svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d={path}/></svg>}
+}
+fn spent_form(amount: UseStateHandle<String>, category: UseStateHandle<String>, date: UseStateHandle<String>, note: UseStateHandle<String>, submit: Callback<SubmitEvent>) -> Html {
+    html!{<form class="entry-form transaction-form" onsubmit={submit}>
+        <label>{"Amount"}<input required={true} type="number" min="0.01" step="0.01" inputmode="decimal" placeholder="0.00" value={(*amount).clone()} oninput={Callback::from({let s=amount.clone();move|e:InputEvent|s.set(e.target_unchecked_into::<HtmlInputElement>().value())})}/></label>
+        <label>{"What did you spend on?"}<input required={true} maxlength="60" placeholder="Fare, food, groceries…" value={(*category).clone()} oninput={Callback::from({let s=category.clone();move|e:InputEvent|s.set(e.target_unchecked_into::<HtmlInputElement>().value())})}/></label>
+        <label>{"Date"}<input required={true} type="date" value={(*date).clone()} onchange={Callback::from({let s=date.clone();move|e:Event|s.set(e.target_unchecked_into::<HtmlInputElement>().value())})}/></label>
+        <label>{"Note (optional)"}<input maxlength="180" placeholder="Add a detail" value={(*note).clone()} oninput={Callback::from({let s=note.clone();move|e:InputEvent|s.set(e.target_unchecked_into::<HtmlInputElement>().value())})}/></label>
+        <button class="primary-button form-submit">{icon("plus")}{"Save spent"}</button>
+    </form>}
+}
+fn lending_form(person: UseStateHandle<String>, amount: UseStateHandle<String>, date: UseStateHandle<String>, due: UseStateHandle<String>, note: UseStateHandle<String>, submit: Callback<SubmitEvent>) -> Html {
+    html!{<form class="entry-form" onsubmit={submit}>
+        <label>{"Person"}<input required={true} maxlength="80" placeholder="Who was it with?" value={(*person).clone()} oninput={Callback::from({let s=person.clone();move|e:InputEvent|s.set(e.target_unchecked_into::<HtmlInputElement>().value())})}/></label>
+        <label>{"Amount"}<input required={true} type="number" min="0.01" step="0.01" inputmode="decimal" placeholder="0.00" value={(*amount).clone()} oninput={Callback::from({let s=amount.clone();move|e:InputEvent|s.set(e.target_unchecked_into::<HtmlInputElement>().value())})}/></label>
+        <label>{"Date"}<input type="date" value={(*date).clone()} onchange={Callback::from({let s=date.clone();move|e:Event|s.set(e.target_unchecked_into::<HtmlInputElement>().value())})}/></label>
+        <label>{"Due date (optional)"}<input type="date" value={(*due).clone()} onchange={Callback::from({let s=due.clone();move|e:Event|s.set(e.target_unchecked_into::<HtmlInputElement>().value())})}/></label>
+        <label class="field-wide">{"Note (optional)"}<input maxlength="180" placeholder="What was it for?" value={(*note).clone()} oninput={Callback::from({let s=note.clone();move|e:InputEvent|s.set(e.target_unchecked_into::<HtmlInputElement>().value())})}/></label>
+        <button class="primary-button form-submit">{"Save record"}</button>
+    </form>}
 }
 fn transaction_form(kind: UseStateHandle<String>, amount: UseStateHandle<String>, category: UseStateHandle<String>, date: UseStateHandle<String>, note: UseStateHandle<String>, submit: Callback<SubmitEvent>) -> Html {
     html!{<form class="entry-form transaction-form" onsubmit={submit}>
