@@ -75,3 +75,12 @@
 
 /* Keep native form controls legible in both themes. */
 :root{accent-color:var(--accent)}input,select,textarea{color:var(--text)}input::placeholder,textarea::placeholder{color:var(--muted);opacity:1}option{background:var(--surface-raised);color:var(--text)}
+
+/* Secondary destinations live under More to keep primary navigation compact. */
+.more-nav{display:grid;gap:0;margin-top:8px}
+.more-nav-item{display:flex;align-items:center;justify-content:space-between;gap:16px;width:100%;padding:16px 4px;border:0;border-top:1px solid var(--line);background:transparent;color:var(--text);text-align:left}
+.more-nav-item:hover{background:var(--glass)}
+.more-nav-item strong,.more-nav-item small{display:block}
+.more-nav-item strong{font-size:13px;font-weight:600}
+.more-nav-item small{margin-top:3px;color:var(--muted);font-size:11px}
+.more-nav-arrow{color:var(--accent);font-size:18px}

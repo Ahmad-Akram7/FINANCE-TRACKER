@@ -183,11 +183,11 @@ fn app() -> Html {
     let net = income - expenses - savings;
     let rate = if income > 0.0 { savings / income * 100.0 } else { 0.0 };
 
-    let nav = ["Home", "Activity", "People"];
+    let nav = ["Home", "Activity", "People", "More"];
     let nav_buttons = nav.iter().map(|label| {
-        let page = page.clone(); let label = (*label).to_string(); let active = *page == label; let page_label = label.clone();
+        let page = page.clone(); let label = (*label).to_string(); let active = *page == label || (label == "More" && ["Budgets", "Savings goals", "Lending"].contains(&page.as_str())); let page_label = label.clone();
         html! { <button class={classes!("nav-link", active.then_some("active"))} onclick={Callback::from(move |_| page.set(page_label.clone()))}>
-            {icon(match label.as_str() { "Home"=>"grid", "Activity"=>"arrows", _=>"users"})}<span>{label}</span>
+            {icon(match label.as_str() { "Home"=>"grid", "Activity"=>"arrows", "People"=>"users", _=>"grid"})}<span>{label}</span>
         </button> }
     }).collect::<Html>();
 
@@ -332,7 +332,7 @@ fn app() -> Html {
                 <article class="metric-card"><span>{"Savings rate"}</span><strong>{format!("{:.1}%",rate)}</strong><small>{"Recorded savings ÷ income"}</small></article>
               </section>
               <section class="overview-grid">
-                <article class="surface cashflow"><div class="section-head"><div><h3>{"Recent activity"}</h3><p>{"Your latest recorded transactions"}</p></div><button class="text-button" onclick={Callback::from({let page=page.clone();move |_|page.set("Transactions".into())})}>{"All activity →"}</button></div>
+                <article class="surface cashflow"><div class="section-head"><div><h3>{"Recent activity"}</h3><p>{"Your latest recorded transactions"}</p></div><button class="text-button" onclick={Callback::from({let page=page.clone();move |_|page.set("Activity".into())})}>{"All activity →"}</button></div>
                   {transaction_table(data.transactions.iter().take(6).cloned().collect(),delete_tx.clone())}
                 </article>
                 <article class="surface"><div class="section-head"><div><h3>{"Spending by category"}</h3><p>{"Current month"}</p></div></div>{category_list(&data.transactions)}
@@ -359,6 +359,10 @@ fn app() -> Html {
               </section>
               <section class="surface lending-records"><div class="section-head"><div><h2>{"Recent money between people"}</h2><p>{"Open the full record to add repayments or review payment history."}</p></div><button class="text-button" onclick={Callback::from({let page=page.clone();move |_|page.set("Lending".into())})}>{"Manage repayments"}</button></div>{if data.khata.is_empty(){html!{<div class="empty-state compact">{"No lent or borrowed records yet."}</div>}}else{html!{<div class="khata-list">{for data.khata.iter().rev().take(8).map(|entry|html!{<article class="khata-record"><div class="khata-record-head"><div><strong>{&entry.person}</strong><small>{if entry.direction=="owed-to-me"{"You lent"}else{"You borrowed"} }{" · "}{&entry.date}{if !entry.note.is_empty(){format!(" · {}",entry.note)}else{String::new()}}</small></div><div class="khata-amount"><strong>{money((entry.amount-entry.paid).max(0.0))}</strong><small>{if entry.amount-entry.paid<=0.005{"Settled"}else{"Outstanding"}}</small></div></div></article>})}</div>}}}</section>
             </>}
+          } else if *page=="More" {
+            html!{<section class="surface page-surface"><div class="section-head"><div><h2>{"More tools"}</h2><p>{"Budgets, savings goals and repayment history."}</p></div></div>
+              <div class="more-nav">{for [("Budgets","Set monthly spending limits"),("Savings goals","Track progress towards a target"),("Lending","Record repayments and review balances")].iter().map(|(label,description)|{let page=page.clone();let target=(*label).to_string();html!{<button type="button" class="more-nav-item" onclick={Callback::from(move |_|page.set(target.clone()))}><span><strong>{*label}</strong><small>{*description}</small></span><span class="more-nav-arrow" aria-hidden="true">{"→"}</span></button>}})}</div>
+            </section>}
           } else if *page=="Budgets" {
             html!{<div class="two-column"><section class="surface"><h2>{"Monthly budgets"}</h2><p class="muted">{"Set a limit for each spending category"}</p><form class="entry-form" onsubmit={add_budget}><label>{"Category"}<input required={true} value={(*budget_category).clone()} oninput={Callback::from({let s=budget_category.clone();move|e:InputEvent|s.set(e.target_unchecked_into::<HtmlInputElement>().value())})}/></label><label>{"Monthly limit"}<input required={true} type="number" min="0.01" step="0.01" value={(*budget_limit).clone()} oninput={Callback::from({let s=budget_limit.clone();move|e:InputEvent|s.set(e.target_unchecked_into::<HtmlInputElement>().value())})}/></label><button class="primary-button">{"Save budget"}</button></form></section>
               <section class="surface"><h2>{"Budget status"}</h2>{for data.budgets.iter().map(|b|{let spent:f64=data.transactions.iter().filter(|t|t.kind==TxKind::Expense&&month(&t.date)==now&&t.category.eq_ignore_ascii_case(&b.category)).map(|t|t.amount).sum();let pct=if b.limit>0.0{(spent/b.limit*100.0).min(100.0)}else{0.0};html!{<div class="budget-row"><div class="row-between"><strong>{&b.category}</strong><span>{money(spent)}{" / "}{money(b.limit)}</span></div><div class="meter"><i style={format!("width:{pct}%")}></i></div><small>{format!("{:.0}% used",if b.limit>0.0{spent/b.limit*100.0}else{0.0})}</small></div>}})}</section></div>}
