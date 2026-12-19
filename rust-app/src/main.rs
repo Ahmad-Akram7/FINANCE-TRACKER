@@ -13,7 +13,7 @@ const STORE: &str = "ledger-rust-v1";
 #[serde(rename_all = "snake_case")]
 enum TxKind { Income, Expense, Savings }
 impl TxKind {
-    fn label(&self) -> &'static str { match self { Self::Income => "Income", Self::Expense => "Expense", Self::Savings => "Savings" } }
+    fn label(&self) -> &'static str { match self { Self::Income => "Income", Self::Expense => "Spent", Self::Savings => "Savings" } }
     fn sign(&self) -> f64 { match self { Self::Income => 1.0, Self::Expense => -1.0, Self::Savings => -1.0 } }
 }
 #[derive(Clone, PartialEq, Serialize, Deserialize)]
@@ -192,7 +192,7 @@ fn app() -> Html {
     }).collect::<Html>();
 
     let add_tx = {
-        let data=data.clone(); let amount=tx_amount.clone(); let category=tx_category.clone(); let date=tx_date.clone(); let note=tx_note.clone(); let kind=tx_kind.clone(); let notice=notice.clone();
+        let data=data.clone(); let amount=tx_amount.clone(); let category=tx_category.clone(); let date=tx_date.clone(); let note=tx_note.clone(); let kind=tx_kind.clone(); let notice=notice.clone(); let action=quick_action.clone();
         Callback::from(move |e: SubmitEvent| {
             e.prevent_default();
             let n = amount.parse::<f64>().unwrap_or(0.0);
@@ -202,7 +202,7 @@ fn app() -> Html {
             let mut d=(*data).clone();
             d.transactions.push(Transaction{id:uuid::Uuid::new_v4().to_string(),kind:k,amount:(n*100.0).round()/100.0,category:cat,date:(*date).clone(),note:(*note).clone()});
             d.transactions.sort_by(|a,b| b.date.cmp(&a.date));
-            data.set(d); amount.set(String::new()); category.set(String::new()); note.set(String::new()); notice.set("Transaction saved on this device".into());
+            data.set(d); amount.set(String::new()); category.set(String::new()); note.set(String::new()); action.set(String::new()); notice.set("Spent saved on this device".into());
         })
     };
     let add_person = {
@@ -226,11 +226,11 @@ fn app() -> Html {
     };
     let add_khata = {
         let data=data.clone();let person=khata_person.clone();let amount=khata_amount.clone();let direction=khata_direction.clone();let notice=notice.clone();
-        let date=khata_date.clone(); let due=khata_due_date.clone(); let note=khata_note.clone();
+        let date=khata_date.clone(); let due=khata_due_date.clone(); let note=khata_note.clone(); let action=quick_action.clone();
         Callback::from(move |e:SubmitEvent|{e.prevent_default();let n=amount.parse::<f64>().unwrap_or(0.0);let p=esc_name(&person);if p.is_empty()||!n.is_finite()||n<=0.0{notice.set("Enter a person and a positive amount".into());return}
             let mut d=(*data).clone();if !d.people.iter().any(|x|x.eq_ignore_ascii_case(&p)){d.people.push(p.clone())}
             d.khata.push(KhataEntry{id:uuid::Uuid::new_v4().to_string(),person:p,direction:(*direction).clone(),amount:(n*100.0).round()/100.0,paid:0.0,date:(*date).clone(),note:esc_name(&note),due_date:(*due).clone(),payments:Vec::new()});
-            data.set(d);person.set(String::new());amount.set(String::new());note.set(String::new());due.set(String::new());date.set(today());notice.set("Lending record saved".into());
+            data.set(d);person.set(String::new());amount.set(String::new());note.set(String::new());due.set(String::new());date.set(today());action.set(String::new());notice.set("Lending record saved".into());
         })
     };
     let add_khata_payment = {
@@ -327,7 +327,7 @@ fn app() -> Html {
               </section>}}}
               <section class="metrics">
                 <article class="metric-card"><span>{"Income"}</span><strong class="positive">{money(income)}</strong><small>{"This month"}</small></article>
-                <article class="metric-card"><span>{"Expenses"}</span><strong class="negative">{money(expenses)}</strong><small>{"This month"}</small></article>
+                <article class="metric-card"><span>{"Spent"}</span><strong class="negative">{money(expenses)}</strong><small>{"This month"}</small></article>
                 <article class="metric-card metric-feature"><span>{"Net cash flow"}</span><strong>{money(net)}</strong><small>{"After expenses and savings transfers"}</small></article>
                 <article class="metric-card"><span>{"Savings rate"}</span><strong>{format!("{:.1}%",rate)}</strong><small>{"Recorded savings ÷ income"}</small></article>
               </section>
