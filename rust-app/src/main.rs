@@ -3,6 +3,7 @@ use gloo_file::futures::read_as_text;
 use gloo_storage::{LocalStorage, Storage};
 use serde::{Deserialize, Serialize};
 use wasm_bindgen_futures::spawn_local;
+use wasm_bindgen::JsCast;
 use web_sys::{Blob, HtmlAnchorElement, HtmlInputElement, Url};
 use yew::prelude::*;
 
@@ -16,13 +17,13 @@ impl TxKind {
     fn sign(&self) -> f64 { match self { Self::Income => 1.0, Self::Expense => -1.0, Self::Savings => -1.0 } }
 }
 #[derive(Clone, PartialEq, Serialize, Deserialize)]
-struct Transaction { id: String, kind: TxKind, amount: f64, category: String, date: String, note: String }
+struct Transaction { id: String, kind: TxKind, amount: f64, category: String, date: String, #[serde(default)] note: String }
 #[derive(Clone, PartialEq, Serialize, Deserialize)]
 struct Budget { category: String, limit: f64 }
 #[derive(Clone, PartialEq, Serialize, Deserialize)]
-struct Goal { id: String, name: String, target: f64, saved: f64, date: String }
+struct Goal { id: String, name: String, target: f64, saved: f64, #[serde(default)] date: String }
 #[derive(Clone, PartialEq, Serialize, Deserialize)]
-struct KhataEntry { id: String, person: String, direction: String, amount: f64, paid: f64, date: String, note: String }
+struct KhataEntry { id: String, person: String, direction: String, amount: f64, #[serde(default)] paid: f64, date: String, #[serde(default)] note: String }
 #[derive(Clone, PartialEq, Serialize, Deserialize, Default)]
 struct LedgerData {
     transactions: Vec<Transaction>,
@@ -44,7 +45,7 @@ impl LedgerData {
     fn persist(&self) { let _ = LocalStorage::set(STORE, self); }
 }
 fn today() -> String { Local::now().date_naive().to_string() }
-fn money(n: f64) -> String { format!("Rs {:,.2}", n) }
+fn money(n: f64) -> String { format!("Rs {:.2}", n) }
 fn valid_date(s: &str) -> bool { NaiveDate::parse_from_str(s, "%Y-%m-%d").is_ok() }
 fn month(s: &str) -> String { s.get(0..7).unwrap_or("").to_string() }
 fn current_month() -> String { Local::now().format("%Y-%m").to_string() }
@@ -188,7 +189,7 @@ fn app() -> Html {
     };
     let import = {
         let data=data.clone();let notice=notice.clone();
-        Callback::from(move |e:Event| {let input=e.target_unchecked_into::<HtmlInputElement>();if let Some(files)=input.files(){if let Some(file)=files.get(0){let data=data.clone();let notice=notice.clone();spawn_local(async move{match read_as_text(&file).await{Ok(raw)=>match import_backup(&raw){Ok(d)=>{data.set(d);notice.set("Backup restored".into())},Err(err)=>notice.set(err)},Err(_)=>notice.set("Could not read that file".into())}})}}})
+        Callback::from(move |e:Event| {let input=e.target_unchecked_into::<HtmlInputElement>();let approved=web_sys::window().and_then(|w|w.confirm_with_message("Restore this backup and replace the current Ledger data? Export a backup first if needed.").ok()).unwrap_or(false);if !approved{return}if let Some(files)=input.files(){if let Some(file)=files.get(0){let data=data.clone();let notice=notice.clone();spawn_local(async move{match read_as_text(&file).await{Ok(raw)=>match import_backup(&raw){Ok(d)=>{data.set(d);notice.set("Backup restored".into())},Err(err)=>notice.set(err)},Err(_)=>notice.set("Could not read that file".into())}})}}})
     };
     let theme_click = {let dark=dark.clone();Callback::from(move |_|dark.set(!*dark))};
 
@@ -282,7 +283,7 @@ fn transaction_form(kind: UseStateHandle<String>, amount: UseStateHandle<String>
 fn transaction_table(items: Vec<Transaction>, delete: Callback<String>) -> Html {
     if items.is_empty() { return html!{<div class="empty-state">{"No transactions yet. Add your first record to see it here."}</div>} }
     html!{<div class="table-scroll"><table><thead><tr><th>{"Date"}</th><th>{"Description"}</th><th>{"Category"}</th><th class="right">{"Amount"}</th><th></th></tr></thead><tbody>{for items.into_iter().map(|t|{
-        let id=t.id.clone();let del=delete.clone();html!{<tr><td class="date-cell">{&t.date}</td><td><strong>{if t.note.is_empty(){t.kind.label()}else{&t.note}}</strong><small>{t.kind.label()}</small></td><td>{&t.category}</td><td class={classes!("right","amount",match t.kind{TxKind::Income=>"positive",TxKind::Expense=>"negative",TxKind::Savings=>"neutral"})}>{format!("{}{}",if t.kind==TxKind::Income{"+ "}else{"− "},money(t.amount))}</td><td><button class="delete-button" aria-label="Delete transaction" onclick={Callback::from(move |_|del.emit(id.clone()))}>{"Remove"}</button></td></tr>}
+        let id=t.id.clone();let del=delete.clone();html!{<tr><td class="date-cell">{&t.date}</td><td><strong>{if t.note.is_empty(){t.kind.label()}else{&t.note}}</strong><small>{t.kind.label()}</small></td><td>{&t.category}</td><td class={classes!("right","amount",match &t.kind{TxKind::Income=>"positive",TxKind::Expense=>"negative",TxKind::Savings=>"neutral"})}>{format!("{}{}",if t.kind==TxKind::Income{"+ "}else{"− "},money(t.amount))}</td><td><button class="delete-button" aria-label="Delete transaction" onclick={Callback::from(move |_|{let ok=web_sys::window().and_then(|w|w.confirm_with_message("Delete this transaction?").ok()).unwrap_or(false);if ok{del.emit(id.clone())}})}>{"Remove"}</button></td></tr>}
     })}</tbody></table></div>}
 }
 fn category_list(items: &[Transaction]) -> Html {
