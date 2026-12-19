@@ -1,0 +1,7 @@
+[build]
+target = "index.html"
+dist = "dist"
+public_url = "/FINANCE-TRACKER/"
+
+[watch]
+watch = ["src", "index.html"]

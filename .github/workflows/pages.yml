@@ -1,9 +1,10 @@
-name: Deploy finance tracker to GitHub Pages
+name: Build and deploy Rust Ledger to GitHub Pages
 
 on:
   push:
     branches: [main]
     paths:
+      - "rust-app/**"
       - "site/**"
       - ".github/workflows/pages.yml"
   workflow_dispatch:
@@ -23,18 +24,25 @@ jobs:
     steps:
       - name: Check out repository
         uses: actions/checkout@v4
-      - name: Set up Node.js for syntax validation
-        uses: actions/setup-node@v4
+      - name: Install Rust and WebAssembly target
+        uses: dtolnay/rust-toolchain@stable
         with:
-          node-version: 22
-      - name: Check browser JavaScript syntax
-        run: node --check site/assets/js/app.js
+          targets: wasm32-unknown-unknown
+      - name: Install Trunk
+        run: cargo install trunk --locked
+      - name: Build Ledger
+        working-directory: rust-app
+        run: trunk build --release
+      - name: Keep the previous browser app available for data export
+        run: |
+          mkdir -p rust-app/dist/legacy
+          cp -R site/. rust-app/dist/legacy/
       - name: Configure Pages
         uses: actions/configure-pages@v5
-      - name: Upload static site
+      - name: Upload Pages artifact
         uses: actions/upload-pages-artifact@v3
         with:
-          path: site
+          path: rust-app/dist
   deploy:
     environment:
       name: github-pages
@@ -42,6 +50,6 @@ jobs:
     runs-on: ubuntu-latest
     needs: build
     steps:
-      - name: Deploy to GitHub Pages
+      - name: Deploy
         id: deployment
         uses: actions/deploy-pages@v4

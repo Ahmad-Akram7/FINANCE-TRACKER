@@ -1,0 +1,311 @@
+use chrono::{Local, NaiveDate};
+use gloo_file::futures::read_as_text;
+use gloo_storage::{LocalStorage, Storage};
+use serde::{Deserialize, Serialize};
+use wasm_bindgen_futures::spawn_local;
+use wasm_bindgen::JsCast;
+use web_sys::{Blob, HtmlAnchorElement, HtmlInputElement, Url};
+use yew::prelude::*;
+
+const STORE: &str = "ledger-rust-v1";
+
+#[derive(Clone, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+enum TxKind { Income, Expense, Savings }
+impl TxKind {
+    fn label(&self) -> &'static str { match self { Self::Income => "Income", Self::Expense => "Expense", Self::Savings => "Savings" } }
+    fn sign(&self) -> f64 { match self { Self::Income => 1.0, Self::Expense => -1.0, Self::Savings => -1.0 } }
+}
+#[derive(Clone, PartialEq, Serialize, Deserialize)]
+struct Transaction { id: String, kind: TxKind, amount: f64, category: String, date: String, #[serde(default)] note: String }
+#[derive(Clone, PartialEq, Serialize, Deserialize)]
+struct Budget { category: String, limit: f64 }
+#[derive(Clone, PartialEq, Serialize, Deserialize)]
+struct Goal { id: String, name: String, target: f64, saved: f64, #[serde(default)] date: String }
+#[derive(Clone, PartialEq, Serialize, Deserialize)]
+struct KhataEntry { id: String, person: String, direction: String, amount: f64, #[serde(default)] paid: f64, date: String, #[serde(default)] note: String }
+#[derive(Clone, PartialEq, Serialize, Deserialize, Default)]
+struct LedgerData {
+    transactions: Vec<Transaction>,
+    budgets: Vec<Budget>,
+    goals: Vec<Goal>,
+    khata: Vec<KhataEntry>,
+    people: Vec<String>,
+}
+impl LedgerData {
+    fn load() -> Self {
+        if let Ok(data) = LocalStorage::get::<LedgerData>(STORE) { return data; }
+        let mut d = Self::default();
+        d.budgets = LocalStorage::get("ledger-budgets").unwrap_or_default();
+        d.goals = LocalStorage::get("ledger-goals").unwrap_or_default();
+        d.khata = LocalStorage::get("ledger-ious").unwrap_or_default();
+        d.people = LocalStorage::get("ledger-people").unwrap_or_default();
+        d
+    }
+    fn persist(&self) { let _ = LocalStorage::set(STORE, self); }
+}
+fn today() -> String { Local::now().date_naive().to_string() }
+fn money(n: f64) -> String { format!("Rs {:.2}", n) }
+fn valid_date(s: &str) -> bool { NaiveDate::parse_from_str(s, "%Y-%m-%d").is_ok() }
+fn month(s: &str) -> String { s.get(0..7).unwrap_or("").to_string() }
+fn current_month() -> String { Local::now().format("%Y-%m").to_string() }
+fn esc_name(s: &str) -> String { s.trim().to_string() }
+
+fn import_backup(raw: &str) -> Result<LedgerData, String> {
+    let v: serde_json::Value = serde_json::from_str(raw).map_err(|e| format!("Invalid JSON: {e}"))?;
+    let mut d = LedgerData::default();
+    let txs = v.get("transactions").and_then(|x| x.as_array()).ok_or("Backup has no transactions list")?;
+    for t in txs {
+        let kind = match t.get("type").or_else(|| t.get("kind")).and_then(|x| x.as_str()).unwrap_or("expense") {
+            "income" => TxKind::Income, "savings" => TxKind::Savings, "expense" => TxKind::Expense,
+            _ => return Err("A transaction has an unknown type".into()),
+        };
+        let amount = t.get("amount").and_then(|x| x.as_f64()).ok_or("A transaction has an invalid amount")?;
+        let category = t.get("category").and_then(|x| x.as_str()).unwrap_or("Imported").trim().to_string();
+        let date = t.get("date").and_then(|x| x.as_str()).unwrap_or("").to_string();
+        if !amount.is_finite() || amount <= 0.0 || category.is_empty() || !valid_date(&date) { return Err("A transaction failed validation; nothing was imported".into()); }
+        d.transactions.push(Transaction {
+            id: t.get("id").and_then(|x| x.as_str()).filter(|x| !x.is_empty()).map(str::to_owned).unwrap_or_else(|| uuid::Uuid::new_v4().to_string()),
+            kind, amount: (amount * 100.0).round() / 100.0, category, date,
+            note: t.get("description").or_else(|| t.get("note")).and_then(|x| x.as_str()).unwrap_or("").to_string(),
+        });
+    }
+    d.budgets = serde_json::from_value(v.get("budgets").cloned().unwrap_or_default()).map_err(|_| "Backup budgets are invalid")?;
+    d.goals = serde_json::from_value(v.get("goals").cloned().unwrap_or_default()).map_err(|_| "Backup goals are invalid")?;
+    d.khata = serde_json::from_value(v.get("ious").or_else(|| v.get("khata")).cloned().unwrap_or_default()).map_err(|_| "Backup khata entries are invalid")?;
+    d.people = serde_json::from_value(v.get("people").cloned().unwrap_or_default()).map_err(|_| "Backup people list is invalid")?;
+    Ok(d)
+}
+
+#[function_component(App)]
+fn app() -> Html {
+    let data = use_state(LedgerData::load);
+    let page = use_state(|| "Overview".to_string());
+    let dark = use_state(|| LocalStorage::get::<bool>("ledger-rust-dark").unwrap_or(true));
+    let notice = use_state(|| String::new());
+    let tx_kind = use_state(|| "expense".to_string());
+    let tx_amount = use_state(String::new);
+    let tx_category = use_state(String::new);
+    let tx_date = use_state(today);
+    let tx_note = use_state(String::new);
+    let search = use_state(String::new);
+    let budget_category = use_state(String::new);
+    let budget_limit = use_state(String::new);
+    let goal_name = use_state(String::new);
+    let goal_target = use_state(String::new);
+    let khata_person = use_state(String::new);
+    let khata_amount = use_state(String::new);
+    let khata_direction = use_state(|| "owed-to-me".to_string());
+    let split_names = use_state(String::new);
+    let split_amount = use_state(String::new);
+
+    {
+        let data = data.clone();
+        use_effect_with((*data).clone(), move |d| { d.persist(); || () });
+    }
+    {
+        let dark = *dark;
+        use_effect_with(dark, move |is_dark| {
+            if let Some(root) = web_sys::window().and_then(|w| w.document()).and_then(|d| d.document_element()) {
+                let _ = root.set_attribute("data-theme", if *is_dark { "dark" } else { "light" });
+            }
+            let _ = LocalStorage::set("ledger-rust-dark", *is_dark);
+            || ()
+        });
+    }
+
+    let now = current_month();
+    let income: f64 = data.transactions.iter().filter(|t| t.kind == TxKind::Income && month(&t.date) == now).map(|t| t.amount).sum();
+    let expenses: f64 = data.transactions.iter().filter(|t| t.kind == TxKind::Expense && month(&t.date) == now).map(|t| t.amount).sum();
+    let savings: f64 = data.transactions.iter().filter(|t| t.kind == TxKind::Savings && month(&t.date) == now).map(|t| t.amount).sum();
+    let net = income - expenses - savings;
+    let rate = if income > 0.0 { savings / income * 100.0 } else { 0.0 };
+
+    let nav = ["Overview", "Transactions", "Budgets", "Savings goals", "Reports", "Khata"];
+    let nav_buttons = nav.iter().map(|label| {
+        let page = page.clone(); let label = (*label).to_string(); let active = *page == label;
+        html! { <button class={classes!("nav-link", active.then_some("active"))} onclick={Callback::from(move |_| page.set(label.clone()))}>
+            {icon(match label.as_str() { "Overview"=>"grid", "Transactions"=>"arrows", "Budgets"=>"wallet", "Savings goals"=>"target", "Reports"=>"chart", _=>"users"})}<span>{label}</span>
+        </button> }
+    }).collect::<Html>();
+
+    let add_tx = {
+        let data=data.clone(); let amount=tx_amount.clone(); let category=tx_category.clone(); let date=tx_date.clone(); let note=tx_note.clone(); let kind=tx_kind.clone(); let notice=notice.clone();
+        Callback::from(move |e: SubmitEvent| {
+            e.prevent_default();
+            let n = amount.parse::<f64>().unwrap_or(0.0);
+            let cat = esc_name(&category);
+            if !n.is_finite() || n <= 0.0 || cat.is_empty() || !valid_date(&date) { notice.set("Enter a valid amount, category and date".into()); return; }
+            let k = match kind.as_str() { "income"=>TxKind::Income, "savings"=>TxKind::Savings, _=>TxKind::Expense };
+            let mut d=(*data).clone();
+            d.transactions.push(Transaction{id:uuid::Uuid::new_v4().to_string(),kind:k,amount:(n*100.0).round()/100.0,category:cat,date:(*date).clone(),note:(*note).clone()});
+            d.transactions.sort_by(|a,b| b.date.cmp(&a.date));
+            data.set(d); amount.set(String::new()); category.set(String::new()); note.set(String::new()); notice.set("Transaction saved on this device".into());
+        })
+    };
+    let add_budget = {
+        let data=data.clone(); let category=budget_category.clone(); let limit=budget_limit.clone(); let notice=notice.clone();
+        Callback::from(move |e: SubmitEvent| { e.prevent_default(); let n=limit.parse::<f64>().unwrap_or(0.0); let c=esc_name(&category); if c.is_empty()||!n.is_finite()||n<=0.0 {notice.set("Enter a category and a positive limit".into());return}
+            let mut d=(*data).clone(); d.budgets.retain(|b|b.category.to_lowercase()!=c.to_lowercase());d.budgets.push(Budget{category:c,limit:n});data.set(d);category.set(String::new());limit.set(String::new());notice.set("Budget saved".into());
+        })
+    };
+    let add_goal = {
+        let data=data.clone();let name=goal_name.clone();let target=goal_target.clone();let notice=notice.clone();
+        Callback::from(move |e:SubmitEvent|{e.prevent_default();let n=target.parse::<f64>().unwrap_or(0.0);let label=esc_name(&name);if label.is_empty()||!n.is_finite()||n<=0.0{notice.set("Enter a goal name and target".into());return}
+            let mut d=(*data).clone();d.goals.push(Goal{id:uuid::Uuid::new_v4().to_string(),name:label,target:n,saved:0.0,date:String::new()});data.set(d);name.set(String::new());target.set(String::new());notice.set("Savings goal created".into());
+        })
+    };
+    let add_khata = {
+        let data=data.clone();let person=khata_person.clone();let amount=khata_amount.clone();let direction=khata_direction.clone();let notice=notice.clone();
+        Callback::from(move |e:SubmitEvent|{e.prevent_default();let n=amount.parse::<f64>().unwrap_or(0.0);let p=esc_name(&person);if p.is_empty()||!n.is_finite()||n<=0.0{notice.set("Enter a person and a positive amount".into());return}
+            let mut d=(*data).clone();if !d.people.iter().any(|x|x.eq_ignore_ascii_case(&p)){d.people.push(p.clone())}d.khata.push(KhataEntry{id:uuid::Uuid::new_v4().to_string(),person:p,direction:(*direction).clone(),amount:n,paid:0.0,date:today(),note:String::new()});data.set(d);person.set(String::new());amount.set(String::new());notice.set("Khata entry saved".into());
+        })
+    };
+    let add_split = {
+        let data=data.clone();let names=split_names.clone();let amount=split_amount.clone();let notice=notice.clone();
+        Callback::from(move |e:SubmitEvent|{e.prevent_default();let n=amount.parse::<f64>().unwrap_or(0.0);let people=names.split(',').map(esc_name).filter(|s|!s.is_empty()).collect::<Vec<_>>();let mut unique=people.clone();unique.sort();unique.dedup_by(|a,b|a.eq_ignore_ascii_case(b));
+            if !n.is_finite()||n<=0.0||unique.len()<2||unique.len()>3{notice.set("Enter an amount and 2 or 3 distinct names, separated by commas".into());return}
+            let share=(n*100.0/unique.len() as f64).floor()/100.0;let mut d=(*data).clone();for (i,p) in unique.iter().enumerate(){if !d.people.iter().any(|x|x.eq_ignore_ascii_case(p)){d.people.push(p.clone())}let part=if i==unique.len()-1{((n-share*(unique.len() as f64-1.0))*100.0).round()/100.0}else{share};d.khata.push(KhataEntry{id:uuid::Uuid::new_v4().to_string(),person:p.clone(),direction:"owed-to-me".into(),amount:part,paid:0.0,date:today(),note:"Shared expense split".into()});}data.set(d);names.set(String::new());amount.set(String::new());notice.set("Split entries added to khata".into());
+        })
+    };
+    let delete_tx = {
+        let data=data.clone(); Callback::from(move |id:String| {let mut d=(*data).clone();d.transactions.retain(|t|t.id!=id);data.set(d);})
+    };
+    let filtered = data.transactions.iter().filter(|t| {
+        let q=search.to_lowercase(); q.is_empty()||t.category.to_lowercase().contains(&q)||t.note.to_lowercase().contains(&q)
+    }).cloned().collect::<Vec<_>>();
+    let backup = {
+        let data=(*data).clone();
+        Callback::from(move |_| {
+            let json=serde_json::json!({"version":1,"exportedAt":Local::now().to_rfc3339(),"transactions":data.transactions,"budgets":data.budgets,"goals":data.goals,"ious":data.khata,"people":data.people}).to_string();
+            if let Ok(blob)=Blob::new_with_str_sequence(&js_sys::Array::of1(&wasm_bindgen::JsValue::from_str(&json))) {
+                if let Ok(url)=Url::create_object_url_with_blob(&blob) {
+                    if let Some(doc)=web_sys::window().and_then(|w|w.document()) {
+                        if let Ok(el)=doc.create_element("a") { if let Ok(a)=el.dyn_into::<HtmlAnchorElement>() {a.set_href(&url);a.set_download("ledger-backup.json");a.click();let _=Url::revoke_object_url(&url);} }
+                    }
+                }
+            }
+        })
+    };
+    let import = {
+        let data=data.clone();let notice=notice.clone();
+        Callback::from(move |e:Event| {let input=e.target_unchecked_into::<HtmlInputElement>();let approved=web_sys::window().and_then(|w|w.confirm_with_message("Restore this backup and replace the current Ledger data? Export a backup first if needed.").ok()).unwrap_or(false);if !approved{return}if let Some(files)=input.files(){if let Some(file)=files.get(0){let data=data.clone();let notice=notice.clone();spawn_local(async move{match read_as_text(&file).await{Ok(raw)=>match import_backup(&raw){Ok(d)=>{data.set(d);notice.set("Backup restored".into())},Err(err)=>notice.set(err)},Err(_)=>notice.set("Could not read that file".into())}})}}})
+    };
+    let theme_click = {let dark=dark.clone();Callback::from(move |_|dark.set(!*dark))};
+
+    html! {
+    <div class="shell">
+      <aside class="sidebar">
+        <a class="brand" href="#top"><span class="brand-mark">{icon("ledger")}</span><span><strong>{"Ledger"}</strong><small>{"PERSONAL FINANCE"}</small></span></a>
+        <div class="nav-label">{"Workspace"}</div>
+        <nav>{nav_buttons}</nav>
+        <div class="side-bottom">
+          <div class="privacy"><span class="status-dot"></span><span><strong>{"Stored on this device"}</strong><small>{"No bank connection or account"}</small></span></div>
+          <div class="side-actions"><button class="quiet-button" onclick={backup.clone()}>{icon("download")}{"Backup"}</button><label class="quiet-button file-button">{icon("upload")}{"Restore"}<input type="file" accept=".json,application/json" onchange={import.clone()}/></label></div>
+          <a class="legacy-link" href="./legacy/" target="_blank" rel="noreferrer">{"Open previous Ledger to export old records"}</a>
+        </div>
+      </aside>
+      <main class="main" id="top">
+        <header class="topbar"><div><span class="topbar-context">{"YOUR FINANCES"}</span><h1>{(*page).clone()}</h1></div>
+          <div class="top-actions"><span class="saved-state"><i></i>{"Saved locally"}</span><button class="theme-button" onclick={theme_click}>{if *dark {"Light appearance"} else {"Dark appearance"}}</button><button class="primary-button" onclick={Callback::from({let page=page.clone();move |_|page.set("Transactions".into())})}>{icon("plus")}{"Add transaction"}</button></div>
+        </header>
+        <div class="content">
+          <div class="notice-line" role="status">{(*notice).clone()}</div>
+          {if *page=="Overview" {
+            html!{<>
+              <section class="welcome-row"><div><h2>{"Your money, in one place"}</h2><p>{"A clear view of what came in, what went out, and what remains"}</p></div><span class="period-label">{Local::now().format("%B %Y").to_string()}</span></section>
+              <section class="metrics">
+                <article class="metric-card"><span>{"Income"}</span><strong class="positive">{money(income)}</strong><small>{"This month"}</small></article>
+                <article class="metric-card"><span>{"Expenses"}</span><strong class="negative">{money(expenses)}</strong><small>{"This month"}</small></article>
+                <article class="metric-card metric-feature"><span>{"Net cash flow"}</span><strong>{money(net)}</strong><small>{"After expenses and savings transfers"}</small></article>
+                <article class="metric-card"><span>{"Savings rate"}</span><strong>{format!("{:.1}%",rate)}</strong><small>{"Recorded savings ÷ income"}</small></article>
+              </section>
+              <section class="overview-grid">
+                <article class="surface cashflow"><div class="section-head"><div><h3>{"Recent activity"}</h3><p>{"Your latest recorded transactions"}</p></div><button class="text-button" onclick={Callback::from({let page=page.clone();move |_|page.set("Transactions".into())})}>{"All activity →"}</button></div>
+                  {transaction_table(data.transactions.iter().take(6).cloned().collect(),delete_tx.clone())}
+                </article>
+                <article class="surface"><div class="section-head"><div><h3>{"Spending by category"}</h3><p>{"Current month"}</p></div></div>{category_list(&data.transactions)}
+                  <div class="insight-note"><span class="insight-rule"></span><p>{if net>=0.0 {"Your recorded cash flow is positive this month."}else{"Recorded expenses and savings transfers exceed income this month."}}</p></div>
+                </article>
+              </section>
+              <section class="surface quick-entry"><div class="section-head"><div><h3>{"Record a transaction"}</h3><p>{"Add income, an expense or a savings transfer"}</p></div></div>{transaction_form(tx_kind.clone(),tx_amount.clone(),tx_category.clone(),tx_date.clone(),tx_note.clone(),add_tx.clone())}</section>
+            </>}
+          } else if *page=="Transactions" {
+            html!{<section class="surface page-surface"><div class="section-head"><div><h2>{"Transactions"}</h2><p>{"Search and review your recorded activity"}</p></div><input class="search" placeholder="Search category or note" value={(*search).clone()} oninput={Callback::from({let s=search.clone();move|e:InputEvent|s.set(e.target_unchecked_into::<HtmlInputElement>().value())})}/></div>
+              {transaction_table(filtered,delete_tx.clone())}
+              <div class="subsection"><h3>{"New transaction"}</h3>{transaction_form(tx_kind.clone(),tx_amount.clone(),tx_category.clone(),tx_date.clone(),tx_note.clone(),add_tx.clone())}</div>
+            </section>}
+          } else if *page=="Budgets" {
+            html!{<div class="two-column"><section class="surface"><h2>{"Monthly budgets"}</h2><p class="muted">{"Set a limit for each spending category"}</p><form class="entry-form" onsubmit={add_budget}><label>{"Category"}<input required value={(*budget_category).clone()} oninput={Callback::from({let s=budget_category.clone();move|e:InputEvent|s.set(e.target_unchecked_into::<HtmlInputElement>().value())})}/></label><label>{"Monthly limit"}<input required type="number" min="0.01" step="0.01" value={(*budget_limit).clone()} oninput={Callback::from({let s=budget_limit.clone();move|e:InputEvent|s.set(e.target_unchecked_into::<HtmlInputElement>().value())})}/></label><button class="primary-button">{"Save budget"}</button></form></section>
+              <section class="surface"><h2>{"Budget status"}</h2>{for data.budgets.iter().map(|b|{let spent:f64=data.transactions.iter().filter(|t|t.kind==TxKind::Expense&&month(&t.date)==now&&t.category.eq_ignore_ascii_case(&b.category)).map(|t|t.amount).sum();let pct=if b.limit>0.0{(spent/b.limit*100.0).min(100.0)}else{0.0};html!{<div class="budget-row"><div class="row-between"><strong>{&b.category}</strong><span>{money(spent)}{" / "}{money(b.limit)}</span></div><div class="meter"><i style={format!("width:{pct}%")}></i></div><small>{format!("{:.0}% used",if b.limit>0.0{spent/b.limit*100.0}else{0.0})}</small></div>}})}</section></div>}
+          } else if *page=="Savings goals" {
+            html!{<div class="two-column"><section class="surface"><h2>{"Create a savings goal"}</h2><form class="entry-form" onsubmit={add_goal}><label>{"Goal name"}<input required value={(*goal_name).clone()} oninput={Callback::from({let s=goal_name.clone();move|e:InputEvent|s.set(e.target_unchecked_into::<HtmlInputElement>().value())})}/></label><label>{"Target amount"}<input required type="number" min="0.01" step="0.01" value={(*goal_target).clone()} oninput={Callback::from({let s=goal_target.clone();move|e:InputEvent|s.set(e.target_unchecked_into::<HtmlInputElement>().value())})}/></label><button class="primary-button">{"Create goal"}</button></form></section>
+              <section class="surface"><h2>{"Your goals"}</h2>{for data.goals.iter().map(|g|{let pct=if g.target>0.0{(g.saved/g.target*100.0).min(100.0)}else{0.0};html!{<div class="goal-row"><div class="row-between"><strong>{&g.name}</strong><span>{money(g.saved)}{" / "}{money(g.target)}</span></div><div class="meter"><i style={format!("width:{pct}%")}></i></div><small>{format!("{:.0}% saved",pct)}</small></div>}})}</section></div>}
+          } else if *page=="Khata" {
+            html!{<div class="two-column"><section class="surface"><h2>{"Record a balance"}</h2><form class="entry-form" onsubmit={add_khata}><label>{"Person"}<input required value={(*khata_person).clone()} oninput={Callback::from({let s=khata_person.clone();move|e:InputEvent|s.set(e.target_unchecked_into::<HtmlInputElement>().value())})}/></label><label>{"Direction"}<select value={(*khata_direction).clone()} onchange={Callback::from({let s=khata_direction.clone();move|e:Event|s.set(e.target_unchecked_into::<web_sys::HtmlSelectElement>().value())})}><option value="owed-to-me">{"They owe me"}</option><option value="i-owe">{"I owe them"}</option></select></label><label>{"Amount"}<input required type="number" min="0.01" step="0.01" value={(*khata_amount).clone()} oninput={Callback::from({let s=khata_amount.clone();move|e:InputEvent|s.set(e.target_unchecked_into::<HtmlInputElement>().value())})}/></label><button class="primary-button">{"Add entry"}</button></form>
+              <div class="subsection"><h3>{"Split a shared amount"}</h3><p class="muted">{"Create an even split for two or three people"}</p><form class="entry-form" onsubmit={add_split}><label>{"Total amount"}<input required type="number" min="0.01" step="0.01" value={(*split_amount).clone()} oninput={Callback::from({let s=split_amount.clone();move|e:InputEvent|s.set(e.target_unchecked_into::<HtmlInputElement>().value())})}/></label><label>{"People (comma separated)"}<input required placeholder="Ali, Sara" value={(*split_names).clone()} oninput={Callback::from({let s=split_names.clone();move|e:InputEvent|s.set(e.target_unchecked_into::<HtmlInputElement>().value())})}/></label><button class="secondary-button">{"Create split"}</button></form></div></section>
+              <section class="surface"><h2>{"Open balances"}</h2>{khata_list(&data.khata)}</section></div>}
+          } else {
+            html!{<section class="surface page-surface"><div class="section-head"><div><h2>{"Reports"}</h2><p>{"Monthly totals from your saved transactions"}</p></div></div><div class="report-total"><span>{"Income"}</span><strong class="positive">{money(income)}</strong><span>{"Expenses"}</span><strong class="negative">{money(expenses)}</strong><span>{"Savings transfers"}</span><strong>{money(savings)}</strong><span>{"Net cash flow"}</span><strong>{money(net)}</strong></div>{category_list(&data.transactions)}</section>}
+          }}
+          <footer>{"Your records stay in this browser. Export a backup before clearing site data. Ledger does not connect to banks or convert currencies."}</footer>
+        </div>
+      </main>
+    </div>
+    }
+}
+
+fn icon(name: &str) -> Html {
+    let path = match name {
+        "grid" => "M3 3h7v7H3z M14 3h7v7h-7z M14 14h7v7h-7z M3 14h7v7H3z",
+        "arrows" => "M4 7h15m-4-4 4 4-4 4M20 17H5m4-4-4 4 4 4",
+        "wallet" => "M3 6.5A2.5 2.5 0 0 1 5.5 4H20v16H5.5A2.5 2.5 0 0 1 3 17.5z M3 8h17 M15 13h2",
+        "target" => "M12 22a10 10 0 1 0-10-10 10 10 0 0 0 10 10z M12 17a5 5 0 1 0-5-5 5 5 0 0 0 5 5z M12 12l6-6",
+        "chart" => "M3 3v18h18 M7 14v-3 M12 14V6 M17 14V9",
+        "users" => "M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2 M9 11a4 4 0 1 0 0-8 4 4 0 0 0 0 8 M22 21v-2a4 4 0 0 0-3-3.87 M16 3.13a4 4 0 0 1 0 7.75",
+        "plus" => "M12 5v14 M5 12h14",
+        "download" => "M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4 M7 10l5 5 5-5 M12 15V3",
+        "upload" => "M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4 M17 8l-5-5-5 5 M12 3v12",
+        _ => "M4 12h16",
+    };
+    html!{<svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d={path}/></svg>}
+}
+fn transaction_form(kind: UseStateHandle<String>, amount: UseStateHandle<String>, category: UseStateHandle<String>, date: UseStateHandle<String>, note: UseStateHandle<String>, submit: Callback<SubmitEvent>) -> Html {
+    html!{<form class="entry-form transaction-form" onsubmit={submit}>
+        <label>{"Type"}<select value={(*kind).clone()} onchange={Callback::from({let s=kind.clone();move|e:Event|s.set(e.target_unchecked_into::<web_sys::HtmlSelectElement>().value())})}><option value="expense">{"Expense"}</option><option value="income">{"Income"}</option><option value="savings">{"Savings transfer"}</option></select></label>
+        <label>{"Amount"}<input required type="number" min="0.01" step="0.01" inputmode="decimal" placeholder="0.00" value={(*amount).clone()} oninput={Callback::from({let s=amount.clone();move|e:InputEvent|s.set(e.target_unchecked_into::<HtmlInputElement>().value())})}/></label>
+        <label>{"Category"}<input required maxlength="60" placeholder="Groceries" value={(*category).clone()} oninput={Callback::from({let s=category.clone();move|e:InputEvent|s.set(e.target_unchecked_into::<HtmlInputElement>().value())})}/></label>
+        <label>{"Date"}<input required type="date" value={(*date).clone()} onchange={Callback::from({let s=date.clone();move|e:Event|s.set(e.target_unchecked_into::<HtmlInputElement>().value())})}/></label>
+        <label class="field-wide">{"Note (optional)"}<input maxlength="180" placeholder="What was this for?" value={(*note).clone()} oninput={Callback::from({let s=note.clone();move|e:InputEvent|s.set(e.target_unchecked_into::<HtmlInputElement>().value())})}/></label>
+        <button class="primary-button form-submit">{icon("plus")}{"Save transaction"}</button>
+    </form>}
+}
+fn transaction_table(items: Vec<Transaction>, delete: Callback<String>) -> Html {
+    if items.is_empty() { return html!{<div class="empty-state">{"No transactions yet. Add your first record to see it here."}</div>} }
+    html!{<div class="table-scroll"><table><thead><tr><th>{"Date"}</th><th>{"Description"}</th><th>{"Category"}</th><th class="right">{"Amount"}</th><th></th></tr></thead><tbody>{for items.into_iter().map(|t|{
+        let id=t.id.clone();let del=delete.clone();html!{<tr><td class="date-cell">{&t.date}</td><td><strong>{if t.note.is_empty(){t.kind.label()}else{&t.note}}</strong><small>{t.kind.label()}</small></td><td>{&t.category}</td><td class={classes!("right","amount",match &t.kind{TxKind::Income=>"positive",TxKind::Expense=>"negative",TxKind::Savings=>"neutral"})}>{format!("{}{}",if t.kind==TxKind::Income{"+ "}else{"− "},money(t.amount))}</td><td><button class="delete-button" aria-label="Delete transaction" onclick={Callback::from(move |_|{let ok=web_sys::window().and_then(|w|w.confirm_with_message("Delete this transaction?").ok()).unwrap_or(false);if ok{del.emit(id.clone())}})}>{"Remove"}</button></td></tr>}
+    })}</tbody></table></div>}
+}
+fn category_list(items: &[Transaction]) -> Html {
+    let mut totals: Vec<(String,f64)> = Vec::new();
+    for t in items.iter().filter(|t|t.kind==TxKind::Expense&&month(&t.date)==current_month()) {
+        if let Some((_,v))=totals.iter_mut().find(|(c,_)|c.eq_ignore_ascii_case(&t.category)){*v+=t.amount}else{totals.push((t.category.clone(),t.amount))}
+    }
+    totals.sort_by(|a,b|b.1.total_cmp(&a.1));
+    let max=totals.first().map(|x|x.1).unwrap_or(1.0);
+    if totals.is_empty(){return html!{<div class="empty-state compact">{"Category totals appear after you record expenses."}</div>}}
+    html!{<div class="category-list">{for totals.iter().take(6).map(|(name,value)|html!{<div class="category-item"><div class="row-between"><span>{name}</span><strong>{money(*value)}</strong></div><div class="meter"><i style={format!("width:{}%",value/max*100.0)}></i></div></div>})}</div>}
+}
+fn khata_list(items: &[KhataEntry]) -> Html {
+    if items.is_empty(){return html!{<div class="empty-state">{"No balances recorded yet."}</div>}}
+    html!{<div class="khata-list">{for items.iter().rev().map(|i|{let left=(i.amount-i.paid).max(0.0);html!{<div class="khata-item"><div><strong>{&i.person}</strong><small>{if i.direction=="owed-to-me"{"They owe you"}else{"You owe them"} }{" · "}{&i.date}</small></div><strong class={if i.direction=="owed-to-me"{"positive"}else{"negative"}}>{money(left)}</strong></div>}})}</div>}
+}
+
+
+#[cfg(target_arch = "wasm32")]
+fn main() {
+    yew::Renderer::<App>::new().render();
+}
+
+#[cfg(not(target_arch = "wasm32"))]
+fn main() {}
