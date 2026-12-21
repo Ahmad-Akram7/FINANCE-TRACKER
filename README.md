@@ -1,151 +1,144 @@
-# Ledger — Personal Finance Tracker
-
-<p align="center"><img src="Docs/social-preview.svg" alt="Ledger personal finance project artwork" width="100%"></p>
-
-<p align="center"><strong>A local-first way to understand spending, savings, and money owed.</strong><br>No account, bank connection, paid API, or backend is required for the browser app.</p>
+# Ledger
 
 <p align="center">
-<a href="https://github.com/Ahmad-Akram7/FINANCE-TRACKER/actions/workflows/browser-checks.yml"><img alt="Browser and CLI checks" src="https://github.com/Ahmad-Akram7/FINANCE-TRACKER/actions/workflows/browser-checks.yml/badge.svg"></a>
-<a href="https://github.com/Ahmad-Akram7/FINANCE-TRACKER/actions/workflows/pages.yml"><img alt="GitHub Pages deployment" src="https://github.com/Ahmad-Akram7/FINANCE-TRACKER/actions/workflows/pages.yml/badge.svg"></a>
-<a href="LICENSE"><img alt="MIT license" src="https://img.shields.io/badge/license-MIT-green.svg"></a>
+  <img src="Docs/ledger-overview.svg" alt="Illustrative Ledger desktop and mobile interface overview" width="100%">
 </p>
 
-## Browser app preview
+<p align="center">
+  <strong>A personal money ledger that runs in your browser and keeps its records on your device.</strong><br>
+  Track spending, income, budgets, and money owed without creating an account.
+</p>
 
-This is an **illustrative UI preview**, not a live screenshot or proof that a deployment is healthy.
+<p align="center">
+  <a href="https://ahmad-akram7.github.io/FINANCE-TRACKER/"><strong>Open Ledger</strong></a>
+  ·
+  <a href="https://github.com/Ahmad-Akram7/FINANCE-TRACKER/actions/workflows/pages.yml">Deployment workflow</a>
+  ·
+  <a href="LICENSE">MIT license</a>
+</p>
 
-<p align="center"><img src="Docs/browser-preview.svg" alt="Illustration of Ledger's dashboard, finance summary cards, chart, transaction list, and section tabs" width="100%"></p>
+<p align="center">
+  <img alt="GitHub Pages deployment" src="https://github.com/Ahmad-Akram7/FINANCE-TRACKER/actions/workflows/pages.yml/badge.svg">
+  <img alt="Static web app" src="https://img.shields.io/badge/app-static%20PWA-287653">
+  <img alt="No account required" src="https://img.shields.io/badge/account-not%20required-64748b">
+</p>
 
-## Features
+## What Ledger does
 
-- **Responsive dashboard:** persistent desktop sidebar, mobile bottom navigation, compact metric cards, and a quick-add dialog.
-- **Reports & charts:** interactive six-month cash-flow trend, spending donut chart, category drill-down, and six- or twelve-month income/expense comparison.
-- **Transactions:** record income, expenses, and savings transfers; search/filter; delete with confirmation.
-- **Budgets and goals:** category spending limits and savings target progress.
-- **Money owed (khata):** running balances by person, repayments, and editable 2–3-person splits.
-- **CSV:** import and export transaction records.
-- **JSON backup:** export/restore transactions, budgets, goals, khata entries, people, and currency preference.
-- **Responsive themes:** light/dark mode and mobile-friendly layout.
+Ledger is a small, installable personal finance app. Its browser version is a static web app: there is no application server, account system, bank connection, or remote database.
 
-## Two separate interfaces
+- **Monthly overview:** see income, spending, net balance, and outstanding debt totals.
+- **Transactions:** add, edit, delete, search, and filter income and expenses by month.
+- **Debts:** record money you lent or borrowed, track repayments, and mark entries as settled.
+- **Budgets:** set recurring monthly limits for individual expense categories and see how much remains.
+- **Categories:** create and edit income and expense categories.
+- **Currency display:** choose a currency for formatting. Changing the setting does not convert existing amounts.
+- **Themes:** use automatic, light, or dark appearance.
+- **Backups:** export all Ledger data to JSON, restore a backup, or merge it with the data already on the device.
+- **CSV export:** download transaction records for use in a spreadsheet.
+- **Install and offline use:** install Ledger from a supported browser. Its service worker caches the app shell for later offline visits.
 
-| Interface | Best for | Data location |
-|---|---|---|
-| Browser app (`site/`) | Visual dashboard, budgets, goals, CSV, khata | IndexedDB + localStorage |
-| Android APK | Bundled mobile interface | Android WebView local storage |
-| Python CLI (`finance_tracker/`) | Terminal workflows, filtering, reports, CSV export | Local SQLite database |
+## Interface
 
-**They do not sync.** Browser records are not available in the Android app or CLI database and vice versa.
+The image above is an illustration of the current app layout, not a captured screenshot. Its figures are sample data.
 
-## Run the browser app locally
+The app is responsive and uses a compact navigation bar on smaller screens. The main sections are Home, Money, Debts, Budget, and More.
 
-Open `site/index.html` in a current browser. Serving it over localhost or HTTPS is generally more reliable for browser storage than opening a local file directly.
+## Open the app
 
-```powershell
-# From the repository root
-python -m http.server 8000
-```
+**Live website:** [ahmad-akram7.github.io/FINANCE-TRACKER](https://ahmad-akram7.github.io/FINANCE-TRACKER/)
 
-Then visit http://localhost:8000/site/ . Add a test transaction, reload, and confirm it persists before relying on the app.
+The website is deployed from the `site/` directory by GitHub Actions. The workflow publishes the contents of that directory to GitHub Pages.
 
-## Deploy
+If the site does not load, check the [Pages deployment workflow](https://github.com/Ahmad-Akram7/FINANCE-TRACKER/actions/workflows/pages.yml) and confirm that the repository's Pages source is set to **GitHub Actions** under Settings → Pages.
 
-### GitHub Pages
+## Run locally
 
-The `.github/workflows/pages.yml` workflow publishes the `site/` directory to GitHub Pages on qualifying pushes to `main`. Set repository Pages source to **GitHub Actions**.
+You need a modern browser and Python for the simplest local server option. No package installation or build step is required.
 
-### Cloudflare Pages — manual Wrangler deployment
-
-Cloudflare deployment is independent of GitHub Pages. To deploy from a local clone:
-
-```powershell
-Set-Location "D:\Professional\Finance Tracker\FINANCE-TRACKER"
-git pull origin main
-npx.cmd wrangler@latest pages deploy site --project-name finance-tracker
-```
-
-Use your own clone path if different. `npx.cmd` avoids the PowerShell script-policy issue that can block `npx.ps1`. This does not update GitHub Pages.
-
-## Android APK
-
-The [Android APK workflow](.github/workflows/android-apk-release.yml) wraps the static app with Capacitor, builds an installable APK, and attaches it to a GitHub Release.
-
-- [Download releases](https://github.com/Ahmad-Akram7/FINANCE-TRACKER/releases)
-- See [Android installation and data-safety notes](Docs/ANDROID-APK.md).
-
-The first APK is debug-signed for testing. App data is separate from the browser version, is not encrypted at rest by this app, and does not sync to the CLI or other devices. Export JSON backups regularly.
-
-## Run the Python CLI
-
-Python 3.9+:
+From the repository root:
 
 ```powershell
-python -m venv .venv
-.\.venv\Scripts\Activate.ps1
-python -m pip install -r requirements_finance.txt
-python -m pip install -e .
-finance-tracker --help
+cd site
+python -m http.server 8080
 ```
 
-See [the CLI guide](FINANCE_README.md).
+Open [http://localhost:8080](http://localhost:8080).
 
-## Repository map
+Serve the app over localhost or HTTPS. Service workers do not run from ordinary `file://` URLs.
+
+## Data storage and privacy
+
+Ledger stores its records in the browser on the device where you use it:
+
+| Data | Storage |
+|---|---|
+| Transactions | IndexedDB, with localStorage fallback |
+| Budgets, categories, debts, people, and preferences | Stored in the Ledger data object in IndexedDB, with localStorage fallback |
+| App shell | Service-worker cache |
+
+The app does not send financial records to a Ledger server. There is no account, cloud sync, bank integration, or multi-device synchronisation. Data in one browser does not automatically appear on another device.
+
+**Local storage is not encryption.** Anyone with access to the same browser profile may be able to access its stored data. Browser storage can also be cleared by the user, browser settings, or device maintenance. Avoid entering passwords or full account numbers, and keep backup files somewhere secure.
+
+### Back up your data
+
+1. Open **More → Backup and transfer**.
+2. Select **Save backup file**.
+3. Keep the downloaded JSON file somewhere safe.
+4. On another device, open Ledger and choose **Import backup**.
+
+Import offers two options:
+
+- **Merge:** adds records and updates matching records. It does not delete existing records.
+- **Replace:** replaces the current Ledger data on that device with the selected backup.
+
+The CSV export contains transaction records. Use the JSON backup when you need to preserve the complete Ledger dataset, including budgets and debt entries.
+
+## GitHub Pages deployment
+
+The workflow is [`.github/workflows/pages.yml`](.github/workflows/pages.yml).
+
+It runs when files under `site/` or the Pages workflow change on `main`, and can also be started manually from the Actions tab. The job uploads `site/` as the Pages artifact and deploys it.
+
+To deploy:
+
+1. Push a change to `site/` on the `main` branch.
+2. Open the repository's **Actions** tab.
+3. Check the **Deploy Ledger to GitHub Pages** run.
+4. Confirm the deployment job succeeds.
+
+The current Pages deployment serves the Ledger browser app at the repository root URL. The old browser interface is no longer part of the deployment.
+
+## Project structure
 
 ```text
-.
-├── site/                       # Static browser app and deployable assets
-├── finance_tracker/            # Installable Python CLI package
-├── test_core.py                # Core Python tests
-├── requirements_finance.txt
-├── setup.py
-├── Docs/                       # Audit, research, feature matrix, visuals
-└── .github/workflows/          # Validation, Pages deployment, Android release
+FINANCE-TRACKER/
+├── site/
+│   ├── index.html       # App shell and navigation
+│   ├── app.js           # UI, interactions, storage, import/export
+│   ├── core.js          # Finance calculations and backup validation
+│   ├── styles.css       # Responsive interface styles
+│   ├── theme.js         # Early theme setup
+│   ├── sw.js            # Offline app-shell cache
+│   ├── manifest.json    # Installable PWA metadata
+│   └── icons/           # App icons
+├── Docs/
+│   └── ledger-overview.svg
+└── .github/
+    └── workflows/
+        └── pages.yml    # GitHub Pages deployment
 ```
 
-Root-level Python modules such as `cli.py`, `core.py`, and `models.py` are compatibility shims for older imports and scripts. They are intentionally retained to avoid breaking existing usage.
+The browser app is plain HTML, CSS, and JavaScript modules. It does not require a frontend framework or bundler.
 
-## Checks
+## Maintenance notes
 
-```powershell
-node --check site/assets/js/app.js
-python -m pip install -e .
-python -m pytest -q
-```
-
-CI runs JavaScript syntax/static checks and Python tests. These do **not** replace browser end-to-end testing. See [the product audit](Docs/PRODUCT_AUDIT.md) for the release checklist.
-
-## Troubleshooting
-
-### Transactions do not save
-
-- Check the storage status in the header.
-- Open DevTools → Console and inspect the first relevant red error; a layout/unstyled-content warning alone does not prove storage failed.
-- If the error says the database is blocked, close duplicate Ledger tabs and reload.
-- Do not clear site data or reset IndexedDB if you need to preserve records.
-- Export a JSON backup whenever storage works.
-
-### The live URL does not show the latest code
-
-Confirm which host you are testing. GitHub Pages and Cloudflare Pages are separate deployments. A successful GitHub Pages workflow does not confirm that Cloudflare was updated; deploy `site/` to the intended host.
-
-### JSON restore fails
-
-Use a Ledger-generated JSON file and preserve the original. Transactions are stored in IndexedDB while settings/khata are in localStorage, so a restore cannot be atomic across both storage systems.
-
-## Privacy and data safety
-
-Browser transactions use IndexedDB; budgets, goals, khata entries, people, and preferences use localStorage. The CLI uses separate SQLite storage. This application does **not** provide encryption at rest, bank integration, login, or multi-device sync. Currency formatting does not convert currencies. Do not store passwords or full account numbers. Keep backups in a secure location.
-
-## Documentation and visuals
-
-- [Product and implementation audit](Docs/PRODUCT_AUDIT.md)
-- [Product research and scope](Docs/finance-manager-research.md)
-- [Feature matrix](Docs/feature-matrix.csv)
-- [Architecture diagram](Docs/architecture.svg)
-- [Illustrative browser preview](Docs/browser-preview.svg)
-- [CLI terminal preview](Docs/preview.svg)
-- [Documentation index](Docs/README.md)
+- When changing the app shell, update the `VERSION` constant in `site/sw.js` so installed clients receive a new service-worker cache.
+- Keep relative asset paths working under the project URL path `/FINANCE-TRACKER/`; GitHub Pages project sites are hosted below the account's domain.
+- Test transaction creation, reload persistence, backup export/import, and offline reopening in a browser before relying on a release.
+- A successful GitHub Actions run confirms deployment, not the correctness of every browser interaction.
 
 ## License
 
-MIT — see [LICENSE](LICENSE).
+Released under the [MIT License](LICENSE).
