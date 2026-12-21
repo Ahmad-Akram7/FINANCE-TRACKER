@@ -1,120 +1,55 @@
 <!doctype html>
 <html lang="en">
 <head>
-<meta charset="utf-8">
-<meta name="viewport" content="width=device-width,initial-scale=1">
-<meta name="theme-color" content="#101c19">
-<meta name="color-scheme" content="light dark">
-<meta name="description" content="A private, local-first personal finance tracker for income, expenses, budgets and savings goals.">
-<title>Ledger — Personal Finance</title>
-<link rel="stylesheet" href="./assets/css/app.css">
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+  <meta name="description" content="Private money tracker: spending, budgets, and who owes whom. Works offline.">
+  <meta name="theme-color" content="#F4F1EA">
+  <meta name="color-scheme" content="light dark">
+  <title>Ledger</title>
+  <link rel="manifest" href="manifest.json">
+  <link rel="icon" href="icons/icon.svg" type="image/svg+xml">
+  <link rel="apple-touch-icon" href="icons/apple-touch-icon.png">
+  <meta name="mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-title" content="Ledger">
+  <meta name="apple-mobile-web-app-status-bar-style" content="default">
+  <link rel="stylesheet" href="styles.css">
+  <script src="theme.js"></script>
 </head>
 <body>
-<div class="app-shell">
-<aside class="sidebar" aria-label="Primary navigation">
-  <a class="brand" href="./" aria-label="Ledger home">Ledger<span>.</span><small>PERSONAL FINANCE</small></a>
-  <div class="nav-caption">WORKSPACE</div>
-  <nav class="side-nav" aria-label="Finance sections">
-    <button class="nav-item active" type="button" data-tab="overview"><span class="nav-icon"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m3 10 9-7 9 7"/><path d="M5 9v12h14V9"/><path d="M9 21v-7h6v7"/></svg></span><span>Overview</span></button>
-    <button class="nav-item" type="button" data-tab="transactions"><span class="nav-icon"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 7h15"/><path d="m15 3 4 4-4 4"/><path d="M20 17H5"/><path d="m9 13-4 4 4 4"/></svg></span><span>Transactions</span></button>
-    <button class="nav-item" type="button" data-tab="budgets"><span class="nav-icon"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="4" y="3" width="16" height="18" rx="2"/><path d="M8 7h8M8 11h8M8 15h5"/></svg></span><span>Budgets</span></button>
-    <button class="nav-item" type="button" data-tab="goals"><span class="nav-icon"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9"/><circle cx="12" cy="12" r="5"/><circle cx="12" cy="12" r="1"/><path d="m12 12 5-5"/></svg></span><span>Savings goals</span></button>
-    <button class="nav-item" type="button" data-tab="reports"><span class="nav-icon"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 3v18h18"/><path d="M7 14v-3M12 14V6M17 14V9"/></svg></span><span>Reports &amp; insights</span></button>
-    <button class="nav-item" type="button" data-tab="debts"><span class="nav-icon"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="9" cy="8" r="3"/><path d="M3 20v-1a6 6 0 0 1 12 0v1"/><path d="M16 5.5a3 3 0 0 1 0 5.8"/><path d="M18 14a5 5 0 0 1 3 4.5V20"/></svg></span><span>Khata &amp; splits</span></button>
+  <svg class="icon-defs" aria-hidden="true" focusable="false">
+    <symbol id="i-home" viewBox="0 0 24 24"><path d="m3 10 9-7 9 7v10a1 1 0 0 1-1 1h-5v-6H9v6H4a1 1 0 0 1-1-1z"/></symbol>
+    <symbol id="i-money" viewBox="0 0 24 24"><rect x="3" y="5" width="18" height="14" rx="2"/><path d="M3 9h18M8 14h3"/></symbol>
+    <symbol id="i-people" viewBox="0 0 24 24"><circle cx="9" cy="8" r="3.5"/><path d="M2.5 20c0-3.6 2.9-6 6.5-6s6.5 2.4 6.5 6"/><circle cx="17.5" cy="9" r="2.5"/><path d="M17 14.2c2.6.2 4.5 2 4.5 4.8"/></symbol>
+    <symbol id="i-budget" viewBox="0 0 24 24"><path d="M20.5 14.5A9 9 0 1 1 9.5 3.5"/><path d="M13 3v8h8A8 8 0 0 0 13 3Z"/></symbol>
+    <symbol id="i-more" viewBox="0 0 24 24"><circle cx="5" cy="12" r="1.4"/><circle cx="12" cy="12" r="1.4"/><circle cx="19" cy="12" r="1.4"/></symbol>
+    <symbol id="i-plus" viewBox="0 0 24 24"><path d="M12 5v14M5 12h14"/></symbol>
+    <symbol id="i-x" viewBox="0 0 24 24"><path d="m6 6 12 12M18 6 6 18"/></symbol>
+    <symbol id="i-chev-l" viewBox="0 0 24 24"><path d="m15 6-6 6 6 6"/></symbol>
+    <symbol id="i-chev-r" viewBox="0 0 24 24"><path d="m9 6 6 6-6 6"/></symbol>
+    <symbol id="i-search" viewBox="0 0 24 24"><circle cx="11" cy="11" r="6.5"/><path d="m20 20-4.2-4.2"/></symbol>
+    <symbol id="i-download" viewBox="0 0 24 24"><path d="M12 4v11m-5-5 5 5 5-5M5 20h14"/></symbol>
+    <symbol id="i-upload" viewBox="0 0 24 24"><path d="M12 16V5m-5 4 5-5 5 5M5 20h14"/></symbol>
+    <symbol id="i-share" viewBox="0 0 24 24"><path d="M12 15V4m-4 4 4-4 4 4M5 12v7h14v-7"/></symbol>
+    <symbol id="i-send" viewBox="0 0 24 24"><path d="m21 3-11 11m11-11-7 18-4-7-7-4z"/></symbol>
+    <symbol id="i-table" viewBox="0 0 24 24"><rect x="3" y="4" width="18" height="16" rx="2"/><path d="M3 10h18M9 10v10"/></symbol>
+  </svg>
+
+  <div class="app"><main id="main" tabindex="-1"></main></div>
+  <button id="fab" class="fab" data-act="fab" hidden></button>
+  <nav class="nav" aria-label="Main">
+    <div class="nav-in">
+      <a href="#/home" data-tab="home"><svg class="ico" aria-hidden="true"><use href="#i-home"/></svg><span>Home</span></a>
+      <a href="#/money" data-tab="money"><svg class="ico" aria-hidden="true"><use href="#i-money"/></svg><span>Money</span></a>
+      <a href="#/debts" data-tab="debts"><svg class="ico" aria-hidden="true"><use href="#i-people"/></svg><span>Debts</span></a>
+      <a href="#/budget" data-tab="budget"><svg class="ico" aria-hidden="true"><use href="#i-budget"/></svg><span>Budget</span></a>
+      <a href="#/more" data-tab="more"><svg class="ico" aria-hidden="true"><use href="#i-more"/></svg><span>More</span></a>
+    </div>
   </nav>
-  <div class="sidebar-spacer"></div>
-  <div class="privacy-card"><span class="privacy-dot"></span><div><strong>Private by default</strong><small>Your records stay on this device.</small></div></div>
-  <button class="sidebar-add" type="button" data-open-quickadd>＋ <span>Add transaction</span></button>
-</aside>
-<div class="app-main">
-<header class="topbar">
-  <div class="mobile-brand">Ledger<span>.</span></div>
-  <div class="topbar-title"><span class="eyebrow">YOUR MONEY, CLEARLY</span><strong id="pageTitle">Overview</strong></div>
-  <div class="header-actions"><span id="storageStatus" role="status" aria-live="polite">Checking local storage…</span><details class="utility-menu topbar-tools"><summary aria-label="Open data tools">Tools <span>⌄</span></summary><div class="utility-popover"><label class="file-action"><span>Import CSV</span><input id="importCsv" type="file" accept=".csv,text/csv" aria-label="Import transactions from CSV"></label><span id="importMessage" class="small" role="status" aria-live="polite"></span><button class="secondary" id="exportCsv">Export CSV</button><button type="button" class="khata-cta" data-open-tab="debts">Split bills &amp; record money</button><button class="secondary" id="exportJson">Backup JSON</button><label style="display:inline-flex"><span class="hidden">Restore JSON backup</span><input id="importJson" type="file" accept="application/json,.json" style="max-width:190px"></label></div></details>
-<button class="theme-toggle" id="themeToggle" type="button" aria-label="Switch to dark theme" title="Switch theme">Dark mode</button></div>
-</header>
-<main class="wrap">
-<div class="toolbar"><div><h1 id="welcomeTitle">Your money, clearly.</h1><div class="notice">A clear picture of your finances, stored on this device.</div></div><button class="primary-add" type="button" data-open-quickadd>＋ Add transaction</button></div>
-<section class="cards" aria-label="Financial overview">
-<div class="card"><div class="metric">Income</div><div class="value positive" id="incomeTotal">Rs 0</div><div class="small">Current month</div></div>
-<div class="card"><div class="metric">Expenses</div><div class="value negative" id="expenseTotal">Rs 0</div><div class="small">Current month</div></div>
-<div class="card"><div class="metric">Net cash flow</div><div class="value" id="netTotal">Rs 0</div><div class="small">Income minus expenses and savings transfers</div></div>
-<div class="card"><div class="metric">Savings rate</div><div class="value" id="savingsRate">0%</div><div class="small">Savings transfers divided by income</div></div>
-</section>
-<section class="insight-grid" aria-label="Financial insights">
-<div class="panel trend-panel"><div class="panel-heading"><div><h2>Cash flow</h2><p class="small">Income compared with expenses</p></div><span class="chart-tag">LAST 6 MONTHS</span></div><div id="cashflowChart" class="cashflow-chart"><div class="empty">Your monthly trend will appear here.</div></div><div id="chartDetail" class="chart-detail" aria-live="polite">Tap a month in the chart to inspect its totals.</div></div>
-<div class="panel insight-panel"><h2>Monthly insight</h2><div id="monthlyInsight"><div class="empty">Add transactions to see your summary.</div></div><div class="insight-foot">Based on records saved in this browser</div></div>
-</section>
-<div class="tabs" role="tablist" aria-label="Finance sections"><button id="tab-overview" class="active" role="tab" aria-selected="true" aria-controls="overview" tabindex="0" data-tab="overview">Overview</button><button id="tab-transactions" role="tab" aria-selected="false" aria-controls="transactions" tabindex="-1" data-tab="transactions">Transactions</button><button id="tab-budgets" role="tab" aria-selected="false" aria-controls="budgets" tabindex="-1" data-tab="budgets">Budgets</button><button id="tab-goals" role="tab" aria-selected="false" aria-controls="goals" tabindex="-1" data-tab="goals">Savings goals</button><button id="tab-debts" role="tab" aria-selected="false" aria-controls="debts" tabindex="-1" data-tab="debts">Khata &amp; split bills</button></div>
-<section id="overview" class="tabcontent" role="tabpanel" aria-labelledby="tab-overview" tabindex="0" aria-hidden="false">
-<div class="layout"><div class="panel"><h2>Recent transactions</h2><div id="recentList" class="tablewrap"></div></div><div class="stack"><div class="panel category-panel"><div class="panel-heading"><div><h2>Spending breakdown</h2><p class="small">Where this month’s money went</p></div><button class="text-action" type="button" data-tab="reports">View reports ↗</button></div><div id="categoryBreakdown"></div></div><div class="panel"><h2>Quick add</h2><form id="txForm" class="formgrid">
-<label>Type<select name="type"><option value="expense">Expense</option><option value="income">Income</option><option value="savings">Savings transfer</option></select></label>
-<label>Amount<input name="amount" type="number" min="0.01" step="0.01" required placeholder="0.00"></label>
-<label>Category<input name="category" required maxlength="60" placeholder="Groceries"></label>
-<label>Date<input name="date" type="date" required></label>
-<label class="full">Description (optional)<input name="description" maxlength="180" placeholder="What was this for?"></label>
-<div class="form-actions"><button type="submit">Add transaction</button><span id="formMessage" class="small" role="status"></span></div>
-</form></div></div></div>
-</section>
-<section id="transactions" class="tabcontent hidden" role="tabpanel" aria-labelledby="tab-transactions" tabindex="0" aria-hidden="true"><div class="panel"><div class="row" style="flex-wrap:wrap;margin-bottom:12px"><h2 style="margin:0">All transactions</h2><div style="display:flex;gap:8px;flex-wrap:wrap"><input id="search" aria-label="Search transactions by category or note" placeholder="Search category or note" style="width:220px"><select id="typeFilter" aria-label="Filter transactions by type" style="width:auto"><option value="">All types</option><option value="income">Income</option><option value="expense">Expenses</option><option value="savings">Savings</option></select></div></div><div id="allList" class="tablewrap"></div></div></section>
-<section id="reports" class="tabcontent hidden" role="tabpanel" aria-labelledby="tab-reports" tabindex="0" aria-hidden="true">
-<div class="reports-heading"><div><span class="eyebrow">YOUR MONEY, OVER TIME</span><h1>Reports &amp; insights</h1><p class="small">Explore real totals from the transactions saved on this device.</p></div><div class="report-filter"><label for="reportRange">Trend range</label><select id="reportRange"><option value="6">Last 6 months</option><option value="12">Last 12 months</option></select></div></div>
-<div class="cards report-metrics"><div class="card"><div class="metric">Income this month</div><div class="value positive" id="reportIncome">Rs 0</div></div><div class="card"><div class="metric">Expenses this month</div><div class="value negative" id="reportExpense">Rs 0</div></div><div class="card"><div class="metric">Net cash flow</div><div class="value" id="reportNet">Rs 0</div></div><div class="card"><div class="metric">Top category</div><div class="value report-top-category" id="reportTopCategory">—</div></div></div>
-<div class="reports-grid"><div class="panel"><div class="panel-heading"><div><h2>Income vs expenses</h2><p class="small">Compare monthly totals</p></div><div class="chart-legend"><span><i class="legend-income"></i>Income</span><span><i class="legend-expense"></i>Expenses</span></div></div><div id="reportMonthlyBars" class="report-monthly-bars"></div><div id="reportMonthDetail" class="chart-detail">Tap a month to inspect its totals.</div></div><div class="panel"><div class="panel-heading"><div><h2>Spending by category</h2><p class="small">Current month</p></div></div><div id="reportCategoryChart"></div></div></div>
-<div class="panel report-table-panel"><div class="panel-heading"><div><h2>Recent activity</h2><p class="small">Latest transactions, with amounts and dates</p></div><button class="text-action" type="button" data-tab="transactions">All transactions ↗</button></div><div id="reportRecentList" class="tablewrap"></div></div>
-</section>
-<section id="budgets" class="tabcontent hidden" role="tabpanel" aria-labelledby="tab-budgets" tabindex="0" aria-hidden="true"><div class="layout"><div class="panel"><h2>Set a monthly spending limit</h2><form id="budgetForm" class="formgrid"><label>Category<input name="category" maxlength="60" required placeholder="Dining"></label><label>Monthly limit<input name="limit" type="number" min="0.01" step="0.01" required></label><div class="form-actions"><button>Save budget</button></div></form><p class="small">Budgets compare spending in the current calendar month.</p></div><div class="panel"><h2>Your budgets</h2><div id="budgetList"></div></div></div></section>
-<section id="goals" class="tabcontent hidden" role="tabpanel" aria-labelledby="tab-goals" tabindex="0" aria-hidden="true"><div class="layout"><div class="panel"><h2>Create a savings goal</h2><form id="goalForm" class="formgrid"><label>Goal name<input name="name" maxlength="70" required placeholder="Emergency fund"></label><label>Target amount<input name="target" type="number" min="0.01" step="0.01" required></label><label>Saved so far<input name="saved" type="number" min="0" step="0.01" value="0" required></label><label>Target date (optional)<input name="date" type="date"></label><div class="form-actions"><button>Create goal</button></div></form></div><div class="panel"><h2>Progress</h2><div id="goalList"></div></div></div></section>
-<section id="debts" class="tabcontent hidden" role="tabpanel" aria-labelledby="tab-debts" tabindex="0" aria-hidden="true">
-<div class="khata-layout">
-<aside class="panel people-sidebar"><div class="people-heading"><div><h2>People &amp; balances</h2><p class="small">Add people here, then record what each person owes or what you owe them. Use Split an amount to divide a shared bill.</p></div></div>
-<form id="personForm" class="person-add"><label for="personName">Add person</label><div class="person-add-row"><input id="personName" maxlength="100" required placeholder="Name or contact"><button type="submit" aria-label="Add person">Add</button></div><span id="personMessage" class="small" role="status"></span></form>
-<div id="peopleList" class="people-list"></div></aside>
-<div class="khata-main">
-<div class="panel"><h2>Record a khata entry</h2><form id="iouForm" class="formgrid">
-<label>Direction<select name="direction"><option value="owed-to-me">They owe me (+)</option><option value="i-owe">I owe them (−)</option></select></label>
-<label>Person<input name="person" list="peopleOptions" required maxlength="100" placeholder="Name or contact"><datalist id="peopleOptions"></datalist></label>
-<label>Amount<input name="amount" type="number" min="0.01" step="0.01" required placeholder="0.00"></label>
-<label>Date recorded<input name="date" type="date" required></label>
-<label>Due date (optional)<input name="dueDate" type="date"></label>
-<label class="full">Note (optional)<input name="note" maxlength="180" placeholder="What was this for?"></label>
-<div class="form-actions"><button type="submit">Add to khata</button><span class="small" id="iouMessage" role="status"></span></div>
-</form><p class="small">Positive balance means they owe you; negative means you owe them. Repayments reduce the open entry.</p></div>
-<div class="panel"><h2>Split an amount</h2><p class="small">Choose 2–3 people. Ledger starts with an even split, but you can edit each person's share and choose separately whether they owe you or you owe them.</p>
-<form id="splitForm" class="formgrid">
-<label>Total amount<input name="amount" type="number" min="0.01" step="0.01" required placeholder="e.g. 3000"></label>
-<label class="full">Reason / note (optional)<input name="note" maxlength="180" placeholder="Dinner, fuel, shared purchase…"></label>
-<div class="full"><div class="row"><strong>Select 2 or 3 people</strong><span id="splitCount" class="small">0 selected</span></div><div id="splitPeople" class="split-people"></div></div>
-<div class="full"><strong>Each person's khata entry</strong><div id="splitAllocations" class="split-allocations"><p class="small">Select 2 or 3 people to set their shares.</p></div></div>
-<div class="form-actions"><button type="submit">Add shares to khata</button><span id="splitMessage" class="small" role="status"></span></div></form><div id="splitPreview" class="small split-preview" aria-live="polite"></div></div>
-<div class="panel"><h2>Balances</h2><div class="iou-summary"><div><span class="small">Owed to you</span><strong id="owedToMeTotal">Rs 0</strong></div><div><span class="small">You owe</span><strong id="iOweTotal">Rs 0</strong></div></div><div id="selectedPersonSummary" class="selected-person-summary"></div><div id="iouList"></div></div>
-</div></div>
-</section>
-<div class="footer">Records are stored in this browser's IndexedDB. Export backups regularly; clearing browser data can erase this device's copy. This is a tracking tool, not financial advice.</div>
-</main>
-<dialog id="planDialog" class="plan-dialog" aria-labelledby="planDialogTitle">
-<div class="dialog-heading"><div><span class="eyebrow">YOUR PLAN</span><h2 id="planDialogTitle">Budgets &amp; goals</h2><p class="small">Choose what you want to manage.</p></div><button type="button" class="dialog-close" id="closePlanDialog" aria-label="Close plan menu">×</button></div>
-<div class="plan-menu-options"><button type="button" data-tab="budgets"><span>▤</span><strong>Budgets</strong><small>Set monthly spending limits</small></button><button type="button" data-tab="goals"><span>◎</span><strong>Savings goals</strong><small>Track progress toward targets</small></button></div>
-</dialog>
-<dialog id="quickAddDialog" class="quick-add-dialog" aria-labelledby="quickAddTitle">
-<div class="dialog-heading"><div><span class="eyebrow">QUICK ENTRY</span><h2 id="quickAddTitle">Add transaction</h2><p class="small">Record it now. It stays on this device.</p></div><button type="button" class="dialog-close" id="closeQuickAdd" aria-label="Close add transaction">×</button></div>
-<form id="quickAddForm" class="formgrid">
-<label>Type<select name="type"><option value="expense">Expense</option><option value="income">Income</option><option value="savings">Savings transfer</option></select></label>
-<label>Amount<input name="amount" type="number" min="0.01" step="0.01" required placeholder="0.00" inputmode="decimal"></label>
-<label>Category<input name="category" required maxlength="60" placeholder="Groceries"></label>
-<label>Date<input name="date" type="date" required></label>
-<label class="full">Description (optional)<input name="description" maxlength="180" placeholder="What was this for?"></label>
-<div class="form-actions"><button type="submit">Save transaction</button><span id="quickFormMessage" class="small" role="status"></span></div>
-</form>
-</dialog>
-<nav class="mobile-nav" aria-label="Bottom navigation">
-  <button class="mobile-nav-item active" type="button" data-tab="overview"><span><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m3 10 9-7 9 7"/><path d="M5 9v12h14V9"/><path d="M9 21v-7h6v7"/></svg></span><small>Home</small></button>
-  <button class="mobile-nav-item" type="button" data-tab="transactions"><span><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 7h15"/><path d="m15 3 4 4-4 4"/><path d="M20 17H5"/><path d="m9 13-4 4 4 4"/></svg></span><small>Activity</small></button>
-  <button class="mobile-nav-item mobile-add" type="button" data-open-quickadd aria-label="Add transaction">＋</button>
-  <button class="mobile-nav-item" type="button" data-open-plan><span><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="4" y="3" width="16" height="18" rx="2"/><path d="M8 7h8M8 11h8M8 15h5"/></svg></span><small>Plan</small></button>
-  <button class="mobile-nav-item" type="button" data-tab="reports"><span><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 3v18h18"/><path d="M7 14v-3M12 14V6M17 14V9"/></svg></span><small>Insights</small></button>
-  <button class="mobile-nav-item" type="button" data-tab="debts"><span><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="9" cy="8" r="3"/><path d="M3 20v-1a6 6 0 0 1 12 0v1"/><path d="M16 5.5a3 3 0 0 1 0 5.8"/><path d="M18 14a5 5 0 0 1 3 4.5V20"/></svg></span><small>Khata</small></button>
-</nav>
-</div></div>
-<script src="./assets/js/app.js" defer></script>
-</body></html>
+  <dialog id="sheet" class="sheet" aria-labelledby="sheet-title"></dialog>
+  <div id="toast" class="toast" role="status" aria-live="polite"></div>
+  <noscript><p class="noscript">Ledger needs JavaScript to run.</p></noscript>
+  <script type="module" src="app.js"></script>
+</body>
+</html>
