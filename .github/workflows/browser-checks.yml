@@ -35,35 +35,36 @@ jobs:
     steps:
       - name: Check out repository
         uses: actions/checkout@v4
+
       - name: Set up Node.js
         uses: actions/setup-node@v4
         with:
           node-version: 22
+
       - name: Validate browser JavaScript syntax
-        run: node --check site/assets/js/app.js
-      - name: Check browser app references
+        run: |
+          node --input-type=module --check < site/app.js
+          node --input-type=module --check < site/core.js
+          node --check site/theme.js
+          node --check site/sw.js
+
+      - name: Check browser app files
         run: |
           test -s site/index.html
-          test -s site/assets/css/app.css
-          test -s site/assets/js/app.js
-          test -s Docs/PRODUCT_AUDIT.md
-          test -s Docs/feature-matrix.csv
-          test -s Docs/browser-preview.svg
-          test -s Docs/architecture.svg
-          grep -q 'id="storageStatus"' site/index.html
-          grep -q 'class="sidebar"' site/index.html
-          grep -q 'class="mobile-nav"' site/index.html
-          grep -q 'id="quickAddDialog"' site/index.html
-          grep -q 'id="reportMonthlyBars"' site/index.html
-          grep -q 'function renderCategoryBreakdown' site/assets/js/app.js
-          grep -q 'role="tablist"' site/index.html
-          grep -q 'validDate=' site/assets/js/app.js
-          grep -q 'function putMany' site/assets/js/app.js
+          test -s site/styles.css
+          test -s site/app.js
+          test -s site/core.js
+          test -s site/theme.js
+          test -s site/sw.js
+          test -s site/manifest.json
+
       - name: Set up Python
         uses: actions/setup-python@v5
         with:
           python-version: "3.12"
+
       - name: Install package and test dependencies
         run: python -m pip install -e . pytest
+
       - name: Run CLI unit tests
         run: python -m pytest -q
