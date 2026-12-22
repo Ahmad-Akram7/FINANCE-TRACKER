@@ -7,12 +7,13 @@ on:
       - "site/**"
       - ".github/workflows/android-apk-release.yml"
       - "Docs/ANDROID-APK.md"
+      - "README.md"
   workflow_dispatch:
     inputs:
       release_tag:
-        description: "Release tag, e.g. android-v1.1.0"
+        description: "Release tag, e.g. android-v1.2.0"
         required: true
-        default: "android-v1.1.0"
+        default: "android-v1.2.0"
 
 permissions:
   contents: write
@@ -39,15 +40,21 @@ jobs:
           distribution: temurin
           java-version: "21"
 
-      - name: Validate web app JavaScript
-        run: node --check site/assets/js/app.js
-
-      - name: Check required redesigned screens
+      - name: Validate Android app JavaScript
         run: |
-          grep -q 'class="sidebar"' site/index.html
-          grep -q 'class="mobile-nav"' site/index.html
-          grep -q 'id="reportMonthlyBars"' site/index.html
-          grep -q 'id="quickAddDialog"' site/index.html
+          node --check site/app.js
+          node --check site/core.js
+          node --check site/theme.js
+          node --check site/sw.js
+
+      - name: Verify bundled Android app assets
+        run: |
+          test -s site/index.html
+          test -s site/styles.css
+          test -s site/app.js
+          test -s site/core.js
+          test -s site/theme.js
+          test -s site/manifest.json
 
       - name: Install Capacitor
         run: |
@@ -88,16 +95,14 @@ jobs:
       - name: Publish APK to GitHub Release
         uses: softprops/action-gh-release@v2
         with:
-          tag_name: ${{ github.event_name == 'workflow_dispatch' && inputs.release_tag || format('android-v1.1.{0}', github.run_number) }}
-          name: Ledger Finance Tracker Android ${{ github.event_name == 'workflow_dispatch' && inputs.release_tag || format('android-v1.1.{0}', github.run_number) }}
+          tag_name: ${{ github.event_name == 'workflow_dispatch' && inputs.release_tag || format('android-v1.2.{0}', github.run_number) }}
+          name: Ledger Finance Tracker Android ${{ github.event_name == 'workflow_dispatch' && inputs.release_tag || format('android-v1.2.{0}', github.run_number) }}
           body: |
             Ledger Finance Tracker Android build.
 
-            - Responsive desktop sidebar and persistent mobile bottom navigation.
-            - Quick-entry dialog for transactions.
-            - Interactive cash-flow and category charts with month drill-downs.
-            - Reports with 6- or 12-month income/expense comparisons.
-            - App data remains local to this Android installation and is separate from browser and CLI data.
+            - UI and application assets are bundled locally in the APK.
+            - No hosted website or server is required to run the app.
+            - App data stays local to this Android installation.
             - Debug-signed for testing; no production signing key is configured.
           files: Ledger-Finance-Tracker.apk
           fail_on_unmatched_files: true
